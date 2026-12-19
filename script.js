@@ -212,6 +212,7 @@
         const requestId = ++reactionImageRequestId;
         state.reactionType = type;
         state.reactionVisible = true;
+        almostMessage.dataset.reactionType = type;
         almostMessageText.textContent = reaction.text;
 
         const startReactionTimer = () => {
@@ -223,6 +224,7 @@
                 state.reactionType = null;
                 state.reactionVisible = false;
                 state.almostMissedBy = null;
+                delete almostMessage.dataset.reactionType;
                 updateUI();
             }, reaction.duration);
         };
@@ -255,6 +257,7 @@
         state.almostMissedBy = null;
         state.reactionType = null;
         state.reactionVisible = false;
+        delete almostMessage.dataset.reactionType;
     }
 
     function clearTurnTimer() {

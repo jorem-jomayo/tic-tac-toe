@@ -22,14 +22,13 @@
                 <div class="title">games</div>
                 <div class="host-badge" id="hostBadge"><i class="host-dot"></i><span id="hostLabel">Checking…</span></div>
             </div>
-            <form id="quickJoinForm" class="quick-join" aria-label="quick join">
-                <input id="quickJoinInput" type="text" placeholder="room code" autocomplete="off" aria-label="room code" />
-                <button class="btn btn-success" type="submit">join</button>
-            </form>
-            <button id="profileBtn" class="profile-chip" type="button" aria-label="Edit profile">
-                <div class="avatar avatar-sm" id="chipAvatar"></div>
-                <span id="chipName">Player</span>
-            </button>
+            <div class="title-actions">
+                <button id="profileBtn" class="profile-chip" type="button" aria-label="Edit profile">
+                    <div class="avatar avatar-sm" id="chipAvatar"></div>
+                    <span id="chipName">Player</span>
+                </button>
+                <button id="settingsBtn" class="icon-btn" type="button" aria-label="Open settings" title="Settings">⚙</button>
+            </div>
         </header>
 
         <div class="content">
@@ -122,7 +121,7 @@
                     </div>
                     <div class="or-divider">or</div>
                     <div id="joinSection">
-                        <input type="text" id="joinInput" placeholder="Room code or invite link" autocomplete="off" />
+                        <input type="text" id="joinInput" placeholder="Room code or invite link" aria-label="Room code or invite link" autocomplete="off" />
                         <button id="joinBtn" class="btn btn-success">Join</button>
                     </div>
                     <div id="connectionStatus" class="connection-status"></div>
@@ -146,13 +145,22 @@
                 <div class="voice-controls">
                     <div class="voice-heading">voice chat</div>
                     <div class="voice-actions">
-                        <button class="voice-btn" id="voiceStartBtn" type="button">start voice</button>
-                        <button class="voice-btn hidden" id="voiceAcceptBtn" type="button">accept call</button>
+                        <button class="voice-btn voice-primary" id="voiceStartBtn" type="button">start voice</button>
+                        <button class="voice-btn voice-primary hidden" id="voiceAcceptBtn" type="button">accept call</button>
                         <button class="voice-btn hidden" id="voiceMuteBtn" type="button">mute mic</button>
                         <button class="voice-btn voice-end hidden" id="voiceEndBtn" type="button">leave voice</button>
                     </div>
-                    <div class="voice-status" id="voiceStatus" role="status" aria-live="polite">voice is off</div>
-                    <audio id="remoteAudio" class="remote-audio" autoplay playsinline controls aria-label="opponent audio"></audio>
+                    <div class="voice-status-row">
+                        <div class="voice-status" id="voiceStatus" data-state="off" role="status" aria-live="polite">
+                            <i aria-hidden="true"></i>
+                            <span id="voiceStatusText">voice is off</span>
+                        </div>
+                        <div class="voice-badge hidden" id="voiceBadge" data-state="off" role="status" aria-live="polite">
+                            <i aria-hidden="true"></i>
+                            <span id="voiceBadgeText">opponent mic off</span>
+                        </div>
+                    </div>
+                    <audio id="remoteAudio" class="remote-audio" autoplay playsinline aria-label="opponent audio"></audio>
                 </div>
             </aside>
             <section id="gameArea" class="game-area hidden">
@@ -187,14 +195,15 @@
                     <div class="capture-row"><span>White captured</span><span class="captured-pieces" id="whiteCaptured">—</span></div>
                     <div class="capture-row"><span>Black captured</span><span class="captured-pieces" id="blackCaptured">—</span></div>
                 </div>
-                <div class="board" id="board"></div>
-                <div class="status" id="status"></div>
+                <div class="board" id="board" role="group" aria-label="Game board"></div>
+                <div class="status" id="status" role="status" aria-live="polite"></div>
                 <div class="actions">
                     <button class="btn" id="resetBtn">New Game</button>
                     <button class="btn btn-danger btn-quit" id="backBtn">Quit</button>
                 </div>
             </section>
         </div>
+        <footer class="site-credit">Made by <strong>Jomayo</strong></footer>
     </main>
 
     <div id="gameHints" class="game-hints hidden" aria-live="polite">
@@ -229,12 +238,12 @@
 
     <div id="updateNotice" class="update-notice hidden" role="status" aria-live="polite">
         <div>
-            <strong>May bagong update sa laro.</strong>
-            <span>I-refresh para makuha ito. Kung naglalaro pa, piliin ang mamaya para hindi maputol ang match.</span>
+            <strong>A new game update is available.</strong>
+            <span>Refresh to get it. If you are playing, choose later to avoid interrupting the match.</span>
         </div>
         <div class="update-actions">
-            <button id="refreshGameBtn" class="update-btn update-refresh" type="button">i-refresh</button>
-            <button id="laterUpdateBtn" class="update-btn" type="button">mamaya</button>
+            <button id="refreshGameBtn" class="update-btn update-refresh" type="button">Refresh</button>
+            <button id="laterUpdateBtn" class="update-btn" type="button">Later</button>
         </div>
     </div>
 
@@ -273,6 +282,37 @@
             <div class="actions">
                 <button type="button" class="btn" id="cancelProfileBtn">Cancel</button>
                 <button type="button" class="btn btn-primary" id="saveProfileBtn">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== SETTINGS SHEET ===== -->
+    <div class="sheet-backdrop hidden" id="settingsSheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+        <div class="sheet settings-sheet">
+            <h2 id="settingsTitle">Settings</h2>
+
+            <div class="settings-row">
+                <div>
+                    <div class="settings-name">Appearance</div>
+                    <div class="settings-description">Choose your preferred color theme</div>
+                </div>
+                <select id="themeSelect" class="settings-select" aria-label="Color theme">
+                    <option value="system">System</option>
+                    <option value="light">Light</option>
+                    <option value="dark">Dark</option>
+                </select>
+            </div>
+
+            <div class="settings-row">
+                <div>
+                    <div class="settings-name">Sound</div>
+                    <div class="settings-description">Play game sound effects</div>
+                </div>
+                <button id="muteBtn" class="settings-toggle" type="button" aria-pressed="false">On</button>
+            </div>
+
+            <div class="actions">
+                <button type="button" class="btn btn-primary" id="closeSettingsBtn">Done</button>
             </div>
         </div>
     </div>

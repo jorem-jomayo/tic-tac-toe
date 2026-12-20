@@ -66,6 +66,8 @@
     const state = {
         board: [],
         size: 3,
+        previousBoardSize: 3,
+        game: 'ttt',
         currentPlayer: 'X',
         gameOver: false,
         winner: null,
@@ -87,6 +89,11 @@
         isHost: false,
         myPlayerMark: null,
         connected: false,
+        chessSelected: null,
+        chessLastMove: null,
+        capturedPieces: { w: [], b: [] },
+        enPassant: null,
+        castling: { wK: true, wQ: true, bK: true, bQ: true },
     };
     let aiTimer = null;
     let drawRestartTimer = null;
@@ -107,12 +114,16 @@
     // ---------- DOM ----------
     const $ = (id) => document.getElementById(id);
     const boardEl = $('board');
+    const chessCaptures = $('chessCaptures');
+    const whiteCaptured = $('whiteCaptured');
+    const blackCaptured = $('blackCaptured');
     const statusEl = $('status');
     const gameHints = $('gameHints');
     const gameWinHint = $('gameWinHint');
     const gameWinRule = $('gameWinRule');
     const ggReaction = $('ggReaction');
     const winProgress = $('winProgress');
+    const winProgressLabel = $('winProgressLabel');
     const almostMessage = $('almostMessage');
     const almostMessageGif = $('almostMessageGif');
     const almostMessageText = $('almostMessageText');
@@ -151,6 +162,8 @@
     const hostBtn = $('hostBtn');
     const joinBtn = $('joinBtn');
     const joinInput = $('joinInput');
+    const quickJoinForm = $('quickJoinForm');
+    const quickJoinInput = $('quickJoinInput');
     const hostIdDisplay = $('hostIdDisplay');
     const roomIdText = $('roomIdText');
     const copyIdBtn = $('copyIdBtn');
@@ -164,9 +177,12 @@
     const opponentRow = $('opponentRow');
     const difficultyRow = $('difficultyRow');
     const sizeRow = $('sizeRow');
+    const timerModeRow = $('timerModeRow');
     const classicModeBtn = $('classicModeBtn');
     const timedModeBtn = $('timedModeBtn');
     const timerDurationBtns = document.querySelectorAll('.timer-duration-btn');
+    const gameRow = $('gameRow');
+    const gameBtns = document.querySelectorAll('.game-btn');
     const winHint = $('winHint');
     const rulesCard = $('rulesCard');
     const rulesDemo = $('rulesDemo');
@@ -178,6 +194,24 @@
     const emptyBoard = (size) => Array(size * size).fill(null);
     const isAI = () => state.mode === 'offline' && state.opponent === 'ai';
     const winLen = () => WIN_LENGTH[state.size];
+    const PIECES = {
+        wK: '♔', wQ: '♕', wR: '♖', wB: '♗', wN: '♘', wP: '♙',
+        bK: '♚', bQ: '♛', bR: '♜', bB: '♝', bN: '♞', bP: '♟',
+    };
+    const CHESS_GLYPHS = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
+
+    function emptyChessBoard() {
+        return [
+            'bR', 'bN', 'bB', 'bQ', 'bK', 'bB', 'bN', 'bR',
+            'bP', 'bP', 'bP', 'bP', 'bP', 'bP', 'bP', 'bP',
+            null, null, null, null, null, null, null, null,
+            null, null, null, null, null, null, null, null,
+            null, null, null, null, null, null, null, null,
+            null, null, null, null, null, null, null, null,
+            'wP', 'wP', 'wP', 'wP', 'wP', 'wP', 'wP', 'wP',
+            'wR', 'wN', 'wB', 'wQ', 'wK', 'wB', 'wN', 'wR',
+        ];
+    }
 
     function clearAiTimer() {
         if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
@@ -319,7 +353,17 @@
         clearAiTimer();
         clearGameReaction();
         clearTurnTimer();
-        state.board = emptyBoard(state.size);
+        if (state.game === 'chess') {
+            state.size = 8;
+            state.board = emptyChessBoard();
+            state.enPassant = null;
+            state.castling = { wK: true, wQ: true, bK: true, bQ: true };
+            state.chessSelected = null;
+            state.chessLastMove = null;
+            state.capturedPieces = { w: [], b: [] };
+        } else {
+            state.board = emptyBoard(state.size);
+        }
         state.currentPlayer = 'X';
         state.gameOver = false;
         state.winner = null;
@@ -902,8 +946,349 @@
         if (!hadSavedProfile && !welcomePending) openProfile();
     }
 
+    // ---------- Chess ----------
+    function pieceColor(piece) {
+        return piece ? piece[0] : null;
+    }
+
+    function chessSide(mark) {
+        return mark === 'X' ? 'w' : 'b';
+    }
+
+    function chessMark(side) {
+        return side === 'w' ? 'X' : 'O';
+    }
+
+    function isOwnChessPiece(piece, side) {
+        return piece && pieceColor(piece) === side;
+    }
+
+    function isOpponentChessPiece(piece, side) {
+        return piece && pieceColor(piece) !== side;
+    }
+
+    function pseudoChessMoves(board, from) {
+        const piece = board[from];
+        if (!piece) return [];
+        const side = pieceColor(piece);
+        const type = piece[1];
+        const r = Math.floor(from / 8);
+        const c = from % 8;
+        const moves = [];
+        const addSliding = (dr, dc) => {
+            let rr = r + dr;
+            let cc = c + dc;
+            while (rr >= 0 && rr < 8 && cc >= 0 && cc < 8) {
+                const to = rr * 8 + cc;
+                if (!board[to]) moves.push(to);
+                else {
+                    if (isOpponentChessPiece(board[to], side) && board[to][1] !== 'K') moves.push(to);
+                    break;
+                }
+                rr += dr;
+                cc += dc;
+            }
+        };
+
+        if (type === 'P') {
+            const direction = side === 'w' ? -1 : 1;
+            const startRow = side === 'w' ? 6 : 1;
+            const one = (r + direction) * 8 + c;
+            if (r + direction >= 0 && r + direction < 8 && !board[one]) {
+                moves.push(one);
+                const two = (r + direction * 2) * 8 + c;
+                if (r === startRow && !board[two]) moves.push(two);
+            }
+            for (const dc of [-1, 1]) {
+                const rr = r + direction;
+                const cc = c + dc;
+                if (rr < 0 || rr >= 8 || cc < 0 || cc >= 8) continue;
+                const to = rr * 8 + cc;
+                if (isOpponentChessPiece(board[to], side) && board[to][1] !== 'K') moves.push(to);
+                if (state.enPassant === to) {
+                    const pawnIndex = to - direction * 8;
+                    const pawn = board[pawnIndex];
+                    if (pawn && pawn === (side === 'w' ? 'bP' : 'wP')) moves.push(to);
+                }
+            }
+        } else if (type === 'N') {
+            for (const [dr, dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) {
+                const rr = r + dr, cc = c + dc;
+                if (rr < 0 || rr >= 8 || cc < 0 || cc >= 8) continue;
+                const to = rr * 8 + cc;
+                if (!board[to] || (isOpponentChessPiece(board[to], side) && board[to][1] !== 'K')) moves.push(to);
+            }
+        } else if (type === 'B') {
+            for (const dir of [[-1,-1],[-1,1],[1,-1],[1,1]]) addSliding(dir[0], dir[1]);
+        } else if (type === 'R') {
+            for (const dir of [[-1,0],[1,0],[0,-1],[0,1]]) addSliding(dir[0], dir[1]);
+        } else if (type === 'Q') {
+            for (const dir of [[-1,-1],[-1,1],[1,-1],[1,1],[-1,0],[1,0],[0,-1],[0,1]]) addSliding(dir[0], dir[1]);
+        } else if (type === 'K') {
+            for (let dr = -1; dr <= 1; dr++) {
+                for (let dc = -1; dc <= 1; dc++) {
+                    if (!dr && !dc) continue;
+                    const rr = r + dr, cc = c + dc;
+                    if (rr < 0 || rr >= 8 || cc < 0 || cc >= 8) continue;
+                    const to = rr * 8 + cc;
+                    if (!board[to] || (isOpponentChessPiece(board[to], side) && board[to][1] !== 'K')) moves.push(to);
+                }
+            }
+            if (!isKingInCheck(board, side)) {
+                const rank = side === 'w' ? 7 : 0;
+                if (state.castling[side + 'K'] && board[rank * 8 + 7] === side + 'R' &&
+                    !board[rank * 8 + 5] && !board[rank * 8 + 6] &&
+                    !isSquareAttacked(board, rank * 8 + 5, side) &&
+                    !isSquareAttacked(board, rank * 8 + 6, side)) moves.push(rank * 8 + 6);
+                if (state.castling[side + 'Q'] && board[rank * 8] === side + 'R' &&
+                    !board[rank * 8 + 1] && !board[rank * 8 + 2] && !board[rank * 8 + 3] &&
+                    !isSquareAttacked(board, rank * 8 + 3, side) &&
+                    !isSquareAttacked(board, rank * 8 + 2, side)) moves.push(rank * 8 + 2);
+            }
+        }
+        return moves;
+    }
+
+    function isSquareAttacked(board, square, defendingSide) {
+        const attacker = defendingSide === 'w' ? 'b' : 'w';
+        for (let from = 0; from < 64; from++) {
+            const piece = board[from];
+            if (!piece || pieceColor(piece) !== attacker) continue;
+            const type = piece[1];
+            const r = Math.floor(from / 8), c = from % 8;
+            const tr = Math.floor(square / 8), tc = square % 8;
+            const dr = tr - r, dc = tc - c;
+            if (type === 'P') {
+                const direction = attacker === 'w' ? -1 : 1;
+                if (dr === direction && Math.abs(dc) === 1) return true;
+            } else if (type === 'N') {
+                if ((Math.abs(dr) === 2 && Math.abs(dc) === 1) || (Math.abs(dr) === 1 && Math.abs(dc) === 2)) return true;
+            } else if (type === 'K') {
+                if (Math.abs(dr) <= 1 && Math.abs(dc) <= 1) return true;
+            } else {
+                let line = false;
+                if (type === 'B') line = Math.abs(dr) === Math.abs(dc);
+                if (type === 'R') line = dr === 0 || dc === 0;
+                if (type === 'Q') line = dr === 0 || dc === 0 || Math.abs(dr) === Math.abs(dc);
+                if (!line || (!dr && !dc)) continue;
+                const sr = Math.sign(dr), sc = Math.sign(dc);
+                let rr = r + sr, cc = c + sc;
+                let clear = true;
+                while (rr !== tr || cc !== tc) {
+                    if (board[rr * 8 + cc]) { clear = false; break; }
+                    rr += sr;
+                    cc += sc;
+                }
+                if (clear) return true;
+            }
+        }
+        return false;
+    }
+
+    function isKingInCheck(board, side) {
+        const kingIndex = board.indexOf(side + 'K');
+        return kingIndex >= 0 && isSquareAttacked(board, kingIndex, side);
+    }
+
+    function legalChessMoves(board, from) {
+        const piece = board[from];
+        if (!piece) return [];
+        const side = pieceColor(piece);
+        return pseudoChessMoves(board, from).filter((to) => {
+            const copy = board.slice();
+            copy[to] = copy[from];
+            copy[from] = null;
+            if (piece === side + 'P' && state.enPassant === to) {
+                const direction = side === 'w' ? -1 : 1;
+                copy[to - direction * 8] = null;
+            }
+            if (piece === side + 'K' && Math.abs(to - from) === 2) {
+                const rank = Math.floor(from / 8);
+                if (to > from) {
+                    copy[rank * 8 + 5] = copy[rank * 8 + 7];
+                    copy[rank * 8 + 7] = null;
+                } else {
+                    copy[rank * 8 + 3] = copy[rank * 8];
+                    copy[rank * 8] = null;
+                }
+            }
+            return !isKingInCheck(copy, side);
+        });
+    }
+
+    function allLegalChessMoves(board, side) {
+        const moves = [];
+        for (let from = 0; from < 64; from++) {
+            if (pieceColor(board[from]) === side) {
+                for (const to of legalChessMoves(board, from)) moves.push({ from, to });
+            }
+        }
+        return moves;
+    }
+
+    function renderChessBoard() {
+        boardEl.style.gridTemplateColumns = 'repeat(8, 1fr)';
+        boardEl.className = 'board chess-board';
+        boardEl.innerHTML = '';
+        const side = chessSide(state.currentPlayer);
+        const legal = state.chessSelected !== null
+            ? legalChessMoves(state.board, state.chessSelected)
+            : [];
+
+        for (let i = 0; i < 64; i++) {
+            const cell = document.createElement('div');
+            const r = Math.floor(i / 8), c = i % 8;
+            cell.className = `cell ${((r + c) % 2 === 0) ? 'light-square' : 'dark-square'}`;
+            cell.dataset.index = i;
+            cell.dataset.row = r;
+            if (i === state.chessSelected) cell.classList.add('selected-square');
+            if (i === state.chessLastMove?.from || i === state.chessLastMove?.to) cell.classList.add('last-move');
+            if (legal.includes(i)) {
+                cell.classList.add(state.board[i] ? 'legal-capture' : 'legal-square');
+            }
+            const piece = state.board[i];
+            const isCapturable = Boolean(piece) && legal.includes(i);
+            const pieceName = piece
+                ? `${pieceColor(piece) === 'w' ? 'White' : 'Black'} ${({
+                    K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight', P: 'pawn',
+                })[piece[1]]}`
+                : 'Empty square';
+            cell.setAttribute('role', 'button');
+            cell.setAttribute('aria-label', `${pieceName.toLowerCase()}${isCapturable ? ', capturable' : ''}`);
+            if (piece) {
+                const glyph = document.createElement('span');
+                glyph.className = 'chess-piece-glyph';
+                glyph.textContent = CHESS_GLYPHS[piece[1]];
+                const tooltip = document.createElement('span');
+                tooltip.className = 'chess-piece-tooltip';
+                tooltip.textContent = `${pieceName}${isCapturable ? ' · capturable' : ''}`.toLowerCase();
+                tooltip.setAttribute('aria-hidden', 'true');
+                cell.append(glyph, tooltip);
+                cell.classList.add('taken', 'chess-piece', piece[0] === 'w' ? 'white-piece' : 'black-piece');
+            }
+            if (state.gameOver || state.aiThinking ||
+                (state.mode === 'online' && state.currentPlayer !== state.myPlayerMark) ||
+                (isAI() && state.currentPlayer !== 'X')) cell.classList.add('locked');
+            boardEl.appendChild(cell);
+        }
+    }
+
+    function applyChessMove(from, to) {
+        const board = state.board;
+        const piece = board[from];
+        const side = pieceColor(piece);
+        const movingMark = chessMark(side);
+        let captured = board[to];
+
+        if (piece === side + 'P' && state.enPassant === to && !captured) {
+            const direction = side === 'w' ? 1 : -1;
+            const capturedIndex = to - direction * 8;
+            captured = board[capturedIndex];
+            board[capturedIndex] = null;
+        }
+        if (captured) state.capturedPieces[side].push(captured);
+        board[to] = board[from];
+        board[from] = null;
+
+        if (piece === side + 'K' && Math.abs(to - from) === 2) {
+            const rank = Math.floor(from / 8);
+            if (to > from) {
+                board[rank * 8 + 5] = board[rank * 8 + 7];
+                board[rank * 8 + 7] = null;
+            } else {
+                board[rank * 8 + 3] = board[rank * 8];
+                board[rank * 8] = null;
+            }
+        }
+
+        if (piece === side + 'P' && (to < 8 || to >= 56)) board[to] = side + 'Q';
+
+        state.enPassant = null;
+        if (piece === side + 'P' && Math.abs(to - from) === 16) {
+            state.enPassant = (from + to) / 2;
+        }
+        if (piece === side + 'K') {
+            state.castling[side + 'K'] = false;
+            state.castling[side + 'Q'] = false;
+        }
+        if (piece === side + 'R') {
+            if (from === (side === 'w' ? 63 : 7)) state.castling[side + 'K'] = false;
+            if (from === (side === 'w' ? 56 : 0)) state.castling[side + 'Q'] = false;
+        }
+        if (captured === (side === 'w' ? 'bR' : 'wR')) {
+            if (to === 7) state.castling.bK = false;
+            if (to === 0) state.castling.bQ = false;
+            if (to === 63) state.castling.wK = false;
+            if (to === 56) state.castling.wQ = false;
+        }
+
+        state.chessLastMove = { from, to };
+        state.chessSelected = null;
+        state.lastMove = to;
+        state.currentPlayer = movingMark === 'X' ? 'O' : 'X';
+        evaluateChessPosition();
+        state.aiThinking = false;
+        updateUI();
+
+        if (state.mode === 'online' && state.conn && state.conn.open) {
+            state.conn.send({ type: 'move', ...snapshot() });
+        }
+        if (isAI() && state.currentPlayer === 'O' && !state.gameOver) scheduleChessAi();
+    }
+
+    function evaluateChessPosition() {
+        const side = chessSide(state.currentPlayer);
+        const moves = allLegalChessMoves(state.board, side);
+        if (!moves.length) {
+            state.gameOver = true;
+            if (isKingInCheck(state.board, side)) {
+                state.winner = side === 'w' ? 'O' : 'X';
+            } else {
+                state.winner = 'draw';
+            }
+            state.winCombo = null;
+            if (state.winner !== 'draw') state.scores[state.winner]++;
+        }
+    }
+
+    function chooseChessAiMove() {
+        const moves = allLegalChessMoves(state.board, 'b');
+        if (!moves.length) return null;
+        const values = { P: 100, N: 320, B: 330, R: 500, Q: 900, K: 20000 };
+        let best = null;
+        let bestScore = -Infinity;
+        for (const move of moves) {
+            const captured = state.board[move.to];
+            let score = captured ? values[captured[1]] : 0;
+            const r = Math.floor(move.to / 8);
+            if (state.board[move.from][1] === 'P') score += (7 - r) * 8;
+            score += Math.random() * 12;
+            if (score > bestScore) {
+                bestScore = score;
+                best = move;
+            }
+        }
+        return best;
+    }
+
+    function scheduleChessAi() {
+        clearAiTimer();
+        state.aiThinking = true;
+        updateUI();
+        aiTimer = setTimeout(() => {
+            state.aiThinking = false;
+            if (state.game !== 'chess' || state.gameOver || state.mode !== 'offline') return;
+            const move = chooseChessAiMove();
+            if (move) applyChessMove(move.from, move.to);
+        }, 420);
+    }
+
     // ---------- Rendering ----------
     function renderBoard() {
+        if (state.game === 'chess') {
+            renderChessBoard();
+            return;
+        }
         const size = state.size;
         boardEl.style.gridTemplateColumns = `repeat(${size}, 1fr)`;
         boardEl.className = `board size-${size}`;
@@ -945,8 +1330,21 @@
     }
 
     function updateUI() {
+        const isChess = state.game === 'chess';
+        const appName = gameArea.classList.contains('hidden')
+            ? 'games'
+            : isChess ? 'chess' : 'tic tac toe';
+        quickJoinForm.classList.toggle(
+            'hidden',
+            !gameArea.classList.contains('hidden') || !onlineSection.classList.contains('hidden'),
+        );
+        document.querySelector('.title').textContent = appName;
+        document.title = appName;
         scoreXEl.textContent = state.scores.X;
         scoreOEl.textContent = state.scores.O;
+        chessCaptures.classList.toggle('hidden', state.game !== 'chess');
+        renderCapturedPieces(whiteCaptured, state.capturedPieces.w);
+        renderCapturedPieces(blackCaptured, state.capturedPieces.b);
         renderPlayerCard('X');
         renderPlayerCard('O');
 
@@ -955,25 +1353,35 @@
 
         if (state.gameOver) {
             if (state.winner === 'draw') {
-                turnHighlight.textContent = '—';
+                turnHighlight.hidden = isChess;
+                turnHighlight.textContent = isChess ? '' : '—';
                 turnHighlight.className = 'highlight';
-                turnText.textContent = " It's a draw!";
-                statusEl.textContent = 'Draw! Starting a new round…';
+                turnText.textContent = isChess ? 'draw' : " It's a draw!";
+                statusEl.textContent = state.game === 'chess'
+                    ? 'Draw by stalemate.'
+                    : 'Draw! Starting a new round…';
                 statusEl.className = 'status draw';
             } else {
-                turnHighlight.textContent = state.winner;
+                turnHighlight.hidden = isChess;
+                turnHighlight.textContent = isChess ? '' : state.winner;
                 turnHighlight.className = `highlight ${cls(state.winner)}`;
-                turnText.textContent = ` · ${nameOf(state.winner)} wins! 🎉`;
+                turnText.textContent = isChess
+                    ? `${chessSide(state.winner) === 'w' ? 'white' : 'black'} wins! 🎉`
+                    : ` · ${nameOf(state.winner)} wins! 🎉`;
                 const winnerMessage = isMe(state.winner) ? 'You win!' : `${nameOf(state.winner)} wins the game!`;
                 statusEl.textContent = state.timeoutLoser
                     ? `${nameOf(state.timeoutLoser)} ran out of time. ${winnerMessage}`
                     : winnerMessage;
                 statusEl.className = 'status win';
             }
+
         } else {
-            turnHighlight.textContent = state.currentPlayer;
+            turnHighlight.hidden = isChess;
+            turnHighlight.textContent = isChess ? '' : state.currentPlayer;
             turnHighlight.className = `highlight ${cls(state.currentPlayer)}`;
-            turnText.textContent = ` · ${nameOf(state.currentPlayer)}'s turn`;
+            turnText.textContent = isChess
+                ? `${chessSide(state.currentPlayer) === 'w' ? 'white' : 'black'} to move`
+                : ` · ${nameOf(state.currentPlayer)}'s turn`;
             statusEl.className = 'status';
             if (state.aiThinking) statusEl.textContent = 'Computer is thinking…';
             else if (state.mode === 'online') {
@@ -988,6 +1396,17 @@
         renderBoard();
     }
 
+    function renderCapturedPieces(element, pieces) {
+        element.textContent = pieces.length
+            ? pieces.map((piece) => PIECES[piece]).join(' ')
+            : '—';
+        element.setAttribute('aria-label', pieces.length
+            ? pieces.map((piece) => `${piece[0] === 'w' ? 'White' : 'Black'} ${({
+                K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight', P: 'pawn',
+            })[piece[1]]}`).join(', ')
+            : 'No pieces captured yet');
+    }
+
     function renderGameHints() {
         const gameActive = !gameArea.classList.contains('hidden');
         const showReaction = gameActive && state.reactionVisible;
@@ -999,6 +1418,43 @@
         document.body.classList.toggle('game-active', gameActive);
         document.body.classList.toggle('almost-message-active', showReaction);
         document.body.classList.toggle('gg-reaction-active', showGGReaction);
+        winProgressLabel.textContent = 'win progress';
+        if (state.game === 'chess') {
+            setAnimatedHintText(gameWinRule, 'Checkmate the opponent’s king.');
+            if (state.gameOver) {
+                if (state.winner === 'draw') setAnimatedHintText(winProgress, 'Draw by stalemate.');
+                else setAnimatedHintText(winProgress, `${playerInfo(state.winner).name} wins by checkmate.`);
+            } else {
+                const side = chessSide(state.currentPlayer);
+                const check = isKingInCheck(state.board, side);
+                if (check) {
+                    winProgressLabel.textContent = 'warning';
+                    setAnimatedHintText(winProgress, 'your king is in check!');
+                } else {
+                    const opponentSide = side === 'w' ? 'b' : 'w';
+                    const threatenedPieces = [];
+                    for (const move of allLegalChessMoves(state.board, opponentSide)) {
+                        let targetIndex = move.to;
+                        if (!state.board[targetIndex] && state.enPassant === move.to) {
+                            targetIndex += opponentSide === 'w' ? 8 : -8;
+                        }
+                        const target = state.board[targetIndex];
+                        if (target && pieceColor(target) === side) threatenedPieces.push(target);
+                    }
+
+                    if (threatenedPieces.length) {
+                        winProgressLabel.textContent = 'watch out';
+                        const warning = threatenedPieces.length === 1
+                            ? `your ${{ P: 'pawn', N: 'knight', B: 'bishop', R: 'rook', Q: 'queen', K: 'king' }[threatenedPieces[0][1]]} can be captured.`
+                            : `${threatenedPieces.length} of your pieces can be captured.`;
+                        setAnimatedHintText(winProgress, warning);
+                    } else {
+                        setAnimatedHintText(winProgress, `${side === 'w' ? 'White' : 'Black'} to move.`);
+                    }
+                }
+            }
+            return;
+        }
         setAnimatedHintText(gameWinRule, `Get ${winLen()} in a row.`);
         if (state.gameOver) {
             if (state.winner === 'draw') {
@@ -1081,6 +1537,7 @@
 
     function snapshot() {
         return {
+            game: state.game,
             size: state.size,
             board: state.board,
             currentPlayer: state.currentPlayer,
@@ -1093,18 +1550,30 @@
             turnTimeLimit: state.turnTimeLimit,
             timeoutLoser: state.timeoutLoser,
             almostMissedBy: state.almostMissedBy,
+            enPassant: state.enPassant,
+            castling: state.castling,
+            chessLastMove: state.chessLastMove,
+            capturedPieces: state.capturedPieces,
         };
     }
 
     function applyRemoteState(data) {
         clearAiTimer();
         const gameJustEnded = !state.gameOver && data.gameOver;
+        if (data.game === 'chess' || data.game === 'ttt') state.game = data.game;
         state.size = data.size || 3;
         if (typeof data.timedMode === 'boolean') setTimedMode(data.timedMode);
         if (TURN_TIME_OPTIONS.includes(data.turnTimeLimit)) {
             setTurnTimeLimit(data.turnTimeLimit);
         }
         state.board = data.board.slice();
+        state.chessSelected = null;
+        state.enPassant = data.enPassant ?? null;
+        if (data.castling) state.castling = { ...data.castling };
+        state.chessLastMove = data.chessLastMove ? { ...data.chessLastMove } : null;
+        state.capturedPieces = data.capturedPieces
+            ? { w: data.capturedPieces.w.slice(), b: data.capturedPieces.b.slice() }
+            : { w: [], b: [] };
         state.currentPlayer = data.currentPlayer;
         state.gameOver = data.gameOver;
         state.winner = data.winner;
@@ -1136,6 +1605,39 @@
         const cell = e.target.closest('.cell');
         if (!cell) return;
         const index = parseInt(cell.dataset.index, 10);
+        if (state.game === 'chess') {
+            if (state.gameOver || state.aiThinking || isTurnTimerExpired()) {
+                playSoundEffect('click');
+                return;
+            }
+            if ((state.mode === 'online' && state.currentPlayer !== state.myPlayerMark) ||
+                (isAI() && state.currentPlayer !== 'X')) {
+                playSoundEffect('click');
+                return;
+            }
+            const piece = state.board[index];
+            const side = chessSide(state.currentPlayer);
+            if (state.chessSelected === null) {
+                if (pieceColor(piece) === side) {
+                    state.chessSelected = index;
+                    updateUI();
+                } else playSoundEffect('click');
+                return;
+            }
+            if (pieceColor(piece) === side) {
+                state.chessSelected = index;
+                updateUI();
+                return;
+            }
+            if (legalChessMoves(state.board, state.chessSelected).includes(index)) {
+                applyChessMove(state.chessSelected, index);
+            } else {
+                state.chessSelected = null;
+                updateUI();
+                playSoundEffect('click');
+            }
+            return;
+        }
         if (state.gameOver || state.aiThinking || isTurnTimerExpired() || state.board[index] !== null) {
             playSoundEffect('click');
             return;
@@ -1158,7 +1660,20 @@
 
     // ---------- Lobby controls ----------
     function updateHint() {
+        if (state.game === 'chess') {
+            winHint.innerHTML = '<b>Checkmate</b> the opponent’s king.';
+            rulesDemo.style.gridTemplateColumns = 'repeat(8, 1fr)';
+            rulesDemo.classList.add('chess-demo');
+            rulesDemo.innerHTML = '';
+            for (let i = 0; i < 64; i++) {
+                const square = document.createElement('i');
+                if (i === 60) square.className = 'on';
+                rulesDemo.appendChild(square);
+            }
+            return;
+        }
         const n = WIN_LENGTH[state.size];
+        rulesDemo.classList.remove('chess-demo');
         winHint.innerHTML = `Get <b>${n} in a row</b> to win.`;
         // mini diagram: a diagonal line of n marks on a size x size grid
         rulesDemo.style.gridTemplateColumns = `repeat(${state.size}, 1fr)`;
@@ -1172,8 +1687,32 @@
         }
     }
 
+    function setGameType(game) {
+        state.game = game;
+        gameBtns.forEach((button) => button.classList.toggle('active', button.dataset.game === game));
+        if (game === 'chess') {
+            setTimedMode(false);
+            if (state.size !== 8) state.previousBoardSize = state.size;
+            state.size = 8;
+            setOptionRowVisible(opponentRow, state.mode === 'offline');
+            setOptionRowVisible(difficultyRow, state.mode === 'offline' && state.opponent === 'ai');
+            setOptionRowVisible(sizeRow, false);
+            setOptionRowVisible(timerDurationRow, false);
+            setOptionRowVisible(timerModeRow, false);
+        } else {
+            if (state.size === 8) state.size = state.previousBoardSize || 3;
+            setOptionRowVisible(sizeRow, true);
+            setOptionRowVisible(timerDurationRow, state.timedMode);
+            setOptionRowVisible(timerModeRow, true);
+            setOptionRowVisible(opponentRow, state.mode === 'offline');
+            setOptionRowVisible(difficultyRow, state.mode === 'offline' && state.opponent === 'ai');
+        }
+        updateHint();
+    }
+
     function setBoardSize(size) {
         state.size = size;
+        state.previousBoardSize = size;
         sizeBtns.forEach((b) => b.classList.toggle('active', parseInt(b.dataset.size, 10) === size));
         updateHint();
     }
@@ -1222,10 +1761,11 @@
     });
 
     function setTimedMode(enabled) {
+        if (state.game === 'chess') enabled = false;
         state.timedMode = enabled;
         classicModeBtn.classList.toggle('active', !enabled);
         timedModeBtn.classList.toggle('active', enabled);
-        setOptionRowVisible(timerDurationRow, enabled);
+        setOptionRowVisible(timerDurationRow, enabled && state.game === 'ttt');
     }
 
     function setTurnTimeLimit(seconds) {
@@ -1245,14 +1785,23 @@
         onlineModeBtn.classList.toggle('active', mode === 'online');
         setOptionRowVisible(opponentRow, mode === 'offline');
         setOptionRowVisible(difficultyRow, mode === 'offline' && state.opponent === 'ai');
+        if (state.game === 'chess') {
+            setOptionRowVisible(sizeRow, false);
+            setOptionRowVisible(timerDurationRow, false);
+            setOptionRowVisible(timerModeRow, false);
+        }
     }
 
     function showLobbyMain() {
         onlineSection.classList.add('hidden');
+        quickJoinForm.classList.remove('hidden');
         document.querySelectorAll('#lobby > .option-row').forEach((row) => {
-            if (row === opponentRow) setOptionRowVisible(row, state.mode === 'offline');
+            if (row === gameRow) setOptionRowVisible(row, true);
+            else if (row === opponentRow) setOptionRowVisible(row, state.mode === 'offline');
             else if (row === difficultyRow) setOptionRowVisible(row, state.mode === 'offline' && state.opponent === 'ai');
-            else if (row === timerDurationRow) setOptionRowVisible(row, state.timedMode);
+            else if (row === sizeRow) setOptionRowVisible(row, state.game === 'ttt');
+            else if (row === timerModeRow) setOptionRowVisible(row, state.game === 'ttt');
+            else if (row === timerDurationRow) setOptionRowVisible(row, state.game === 'ttt' && state.timedMode);
             else setOptionRowVisible(row, true);
         });
         rulesCard.classList.remove('hidden');
@@ -1260,6 +1809,7 @@
     }
 
     function showLobbyOnline() {
+        quickJoinForm.classList.add('hidden');
         document.querySelectorAll('#lobby > .option-row').forEach((row) => setOptionRowVisible(row, false));
         rulesCard.classList.add('hidden');
         proceedBtn.parentElement.classList.add('hidden');
@@ -1499,6 +2049,7 @@
         button.addEventListener('click', () => setTurnTimeLimit(parseInt(button.dataset.seconds, 10)));
     });
     sizeBtns.forEach((b) => b.addEventListener('click', () => setBoardSize(parseInt(b.dataset.size, 10))));
+    gameBtns.forEach((button) => button.addEventListener('click', () => setGameType(button.dataset.game)));
     oppBtns.forEach((b) => b.addEventListener('click', () => setOpponent(b.dataset.opp)));
     diffBtns.forEach((b) => b.addEventListener('click', () => setDifficulty(b.dataset.diff)));
     proceedBtn.addEventListener('click', proceed);
@@ -1518,6 +2069,13 @@
     hostBtn.addEventListener('click', () => hostGame(false));
     joinBtn.addEventListener('click', joinGame);
     joinInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') joinGame(); });
+    quickJoinForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        joinInput.value = quickJoinInput.value;
+        setMode('online');
+        showLobbyOnline();
+        joinGame();
+    });
     copyLinkBtn.addEventListener('click', () => {
         const link = inviteLink(state.roomCode || roomIdText.textContent);
         const done = () => {
@@ -1563,9 +2121,9 @@
     if (pendingInviteCode) {
         setMode('online');
         showLobbyOnline();
-        welcomeMessage.textContent = 'Need a quick break from work? Your friend is waiting—join their Tic Tac Toe match!';
+        welcomeMessage.textContent = 'Need a quick break from work? Your friend is waiting—join their tic tac toe match!';
     } else {
-        welcomeMessage.textContent = 'Need a quick break from work? Play Tic Tac Toe and challenge a friend!';
+        welcomeMessage.textContent = 'Need a quick break from work? Play tic tac toe and challenge a friend!';
     }
     welcomeSheet.classList.remove('hidden');
 })();

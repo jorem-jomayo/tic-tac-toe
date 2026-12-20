@@ -1,4 +1,4 @@
-# Tic Tac Toe
+# tic tac toe
 
 Laro na pwedeng **solo/offline** o **online** laban sa katrabaho mo. Walang server na kailangan. Dumidiretso ang mga galaw sa pagitan ng dalawang browser.
 
@@ -9,6 +9,10 @@ Laro na pwedeng **solo/offline** o **online** laban sa katrabaho mo. Walang serv
 | Maglaro mag-isa o kasama ang katabi ko sa iisang device | I-double-click ang `index.html`. Tapos na. |
 | Makalaban ang katrabaho ko online, **mabilis lang, ngayon na** | [Option A: Dev Tunnel](#option-a--dev-tunnel-pinakamabilis) |
 | Makalaban ang katrabaho ko online, **laging may link** | [Option B: GitHub Pages](#option-b--github-pages-laging-online) |
+
+## Chess
+
+Sa lobby, piliin ang **Chess** upang maglaro sa isang 8×8 board. Available ito sa offline mode laban sa kasalo o computer. Pumili ng piraso, pagkatapos ay pumili ng legal na square para ilipat ito.
 
 ---
 
@@ -46,7 +50,7 @@ Hindi ito permanenteng deployment: tumatakbo ang laro sa PC mo, at gumagawa ang 
 node serve.js
 ```
 
-Makikita mo ang mensaheng `Tic Tac Toe running at http://localhost:8080`. **Huwag isara ang terminal**—kapag itinigil mo ang server (halimbawa, `Ctrl+C`), mawawala ang link.
+Makikita mo ang mensaheng `tic tac toe running at http://localhost:8080`. **Huwag isara ang terminal**—kapag itinigil mo ang server (halimbawa, `Ctrl+C`), mawawala ang link.
 
 4. Buksan ang **Ports** tab sa panel sa ibaba ng VS Code. Kung hindi ito nakikita, piliin ang **View → Terminal**, pagkatapos ay **Ports**.
 5. Tingnan kung nasa Ports list na ang `8080`. Kung naroon na, **huwag i-forward ulit**—gamitin ang kasalukuyang entry. Kung wala pa, piliin ang **Forward a Port**, ilagay ang `8080`, at pindutin ang Enter.
@@ -74,7 +78,7 @@ Walang kailangang patakbuhin sa PC mo. Isang link na pwedeng gamitin kahit kaila
 ```bash
 git init
 git add index.html style.css script.js config.js favicon.svg AlmostAlmost-4x.gif GIGACHAD-4x.gif NOOOO-4x.gif gg-4x.gif
-git commit -m "Tic Tac Toe"
+git commit -m "tic tac toe"
 git branch -M main
 git remote add origin https://github.com/<username>/<repo>.git
 git push -u origin main
@@ -110,7 +114,7 @@ Kung 🟡 ang badge, buksan muna ang laro gamit ang Dev Tunnel o GitHub Pages li
 
 | Problema | Gawin ito |
 |---|---|
-| VS Code: `Unable to forward localhost:8080. The host may not be available or that remote port may already be forwarded.` | Tingnan muna kung may `8080` na sa **Ports** list. Kung mayroon, gamitin ang **Forwarded Address** nito at huwag mag-forward ulit. Kung wala, tiyaking bukas pa ang server terminal at nakita mo ang `Tic Tac Toe running at http://localhost:8080`. Subukan buksan ang `http://localhost:8080` sa browser sa PC mo; kapag hindi ito bumukas, patakbuhin ulit ang `node serve.js` mula sa folder ng laro. Pagkatapos, subukang i-forward ang `8080` ulit. |
+| VS Code: `Unable to forward localhost:8080. The host may not be available or that remote port may already be forwarded.` | Tingnan muna kung may `8080` na sa **Ports** list. Kung mayroon, gamitin ang **Forwarded Address** nito at huwag mag-forward ulit. Kung wala, tiyaking bukas pa ang server terminal at nakita mo ang `tic tac toe running at http://localhost:8080`. Subukan buksan ang `http://localhost:8080` sa browser sa PC mo; kapag hindi ito bumukas, patakbuhin ulit ang `node serve.js` mula sa folder ng laro. Pagkatapos, subukang i-forward ang `8080` ulit. |
 | VS Code log: `authorization_pending` o humihingi ng GitHub device code | Normal na naghihintay ang VS Code habang hindi pa naaaprubahan ang sign-in. Buksan ang `https://github.com/login/device`, ilagay ang bagong code na ipinapakita ng VS Code, at aprubahan ang access. Huwag ibahagi ang code kaninuman. Kung expired na ito o patuloy pa ring naghihintay pagkatapos mag-sign in, kanselahin ang pag-forward at subukan ulit para makakuha ng bagong code. |
 | Walang makapasok sa invite link ko | Tingnan ang badge. Kung 🟡, hindi iyan pwedeng buksan ng iba. Gamitin ang forwarded link mula sa VS Code Ports panel o ang `.github.io` link. |
 | Hindi mabuksan ng kalaban ang forwarded link | Siguraduhing **Public** ang visibility ng forwarded port at bukas pa ang VS Code at server terminal. |

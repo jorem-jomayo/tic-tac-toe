@@ -5,12 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#111827" />
-    <title>Tic Tac Toe</title>
+    <title>games</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <script src="https://unpkg.com/peerjs@1.5.1/dist/peerjs.min.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -19,9 +19,13 @@
     <main class="window">
         <header class="titlebar">
             <div class="title-wrap">
-                <div class="title">Tic Tac Toe</div>
+                <div class="title">games</div>
                 <div class="host-badge" id="hostBadge"><i class="host-dot"></i><span id="hostLabel">Checking…</span></div>
             </div>
+            <form id="quickJoinForm" class="quick-join" aria-label="quick join">
+                <input id="quickJoinInput" type="text" placeholder="room code" autocomplete="off" aria-label="room code" />
+                <button class="btn btn-success" type="submit">join</button>
+            </form>
             <button id="profileBtn" class="profile-chip" type="button" aria-label="Edit profile">
                 <div class="avatar avatar-sm" id="chipAvatar"></div>
                 <span id="chipName">Player</span>
@@ -31,6 +35,14 @@
         <div class="content">
             <!-- ===== LOBBY ===== -->
             <section id="lobby" class="lobby">
+                <div class="option-row" id="gameRow">
+                    <span class="option-label">Game</span>
+                    <div class="segmented">
+                        <button id="tttGameBtn" class="seg-btn game-btn active" type="button" data-game="ttt">tic tac toe</button>
+                        <button id="chessGameBtn" class="seg-btn game-btn" type="button" data-game="chess">Chess</button>
+                    </div>
+                </div>
+
                 <div class="option-row">
                     <span class="option-label">Mode</span>
                     <div class="segmented">
@@ -147,6 +159,10 @@
                     <span>Time left</span>
                     <strong id="turnTimerValue">00:15</strong>
                 </div>
+                <div class="chess-captures hidden" id="chessCaptures" aria-live="polite">
+                    <div class="capture-row"><span>White captured</span><span class="captured-pieces" id="whiteCaptured">—</span></div>
+                    <div class="capture-row"><span>Black captured</span><span class="captured-pieces" id="blackCaptured">—</span></div>
+                </div>
                 <div class="board" id="board"></div>
                 <div class="status" id="status"></div>
                 <div class="actions">
@@ -171,7 +187,7 @@
                 <span class="almost-message-text" id="almostMessageText">AAHH! ALMOST! ALMOST!</span>
             </div>
             <div class="game-hint game-hint-progress">
-                <span class="game-hint-label">Win progress</span>
+                <span class="game-hint-label" id="winProgressLabel">win progress</span>
                 <span class="game-hint-value" id="winProgress"></span>
             </div>
         </div>
@@ -189,8 +205,8 @@
 
     <div id="welcomeSheet" class="welcome-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle" aria-describedby="welcomeMessage">
         <div class="welcome-card">
-            <h2 id="welcomeTitle">Welcome to Tic Tac Toe!</h2>
-            <p id="welcomeMessage">Need a quick break from work? Play Tic Tac Toe and challenge a friend!</p>
+            <h2 id="welcomeTitle">Welcome to tic tac toe!</h2>
+            <p id="welcomeMessage">Need a quick break from work? Play tic tac toe and challenge a friend!</p>
             <div class="welcome-actions">
                 <button id="continueWelcomeBtn" class="btn btn-primary" type="button">OK</button>
             </div>

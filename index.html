@@ -131,6 +131,30 @@
             </section>
 
             <!-- ===== GAME ===== -->
+            <aside class="chat-shell hidden" id="chatShell">
+                <div class="chat-header">
+                    <span>game chat</span>
+                    <span class="chat-status"><i></i> online</span>
+                </div>
+                <div class="chat-panel" id="chatPanel">
+                    <div class="chat-messages" id="chatMessages" role="log" aria-live="polite" aria-label="game chat"></div>
+                    <form class="chat-form" id="chatForm" autocomplete="off">
+                        <input id="chatInput" type="text" maxlength="300" placeholder="message" aria-label="chat message" />
+                        <button class="chat-send" type="submit">send</button>
+                    </form>
+                </div>
+                <div class="voice-controls">
+                    <div class="voice-heading">voice chat</div>
+                    <div class="voice-actions">
+                        <button class="voice-btn" id="voiceStartBtn" type="button">start voice</button>
+                        <button class="voice-btn hidden" id="voiceAcceptBtn" type="button">accept call</button>
+                        <button class="voice-btn hidden" id="voiceMuteBtn" type="button">mute mic</button>
+                        <button class="voice-btn voice-end hidden" id="voiceEndBtn" type="button">leave voice</button>
+                    </div>
+                    <div class="voice-status" id="voiceStatus" role="status" aria-live="polite">voice is off</div>
+                    <audio id="remoteAudio" class="remote-audio" autoplay playsinline controls aria-label="opponent audio"></audio>
+                </div>
+            </aside>
             <section id="gameArea" class="game-area hidden">
                 <div class="players">
                     <div class="player-card x" id="cardX">
@@ -200,6 +224,17 @@
             <h2 id="appNoticeTitle">Your opponent left the game</h2>
             <p id="appNoticeMessage"></p>
             <button id="dismissAppNotice" class="btn btn-primary" type="button">OK</button>
+        </div>
+    </div>
+
+    <div id="updateNotice" class="update-notice hidden" role="status" aria-live="polite">
+        <div>
+            <strong>May bagong update sa laro.</strong>
+            <span>I-refresh para makuha ito. Kung naglalaro pa, piliin ang mamaya para hindi maputol ang match.</span>
+        </div>
+        <div class="update-actions">
+            <button id="refreshGameBtn" class="update-btn update-refresh" type="button">i-refresh</button>
+            <button id="laterUpdateBtn" class="update-btn" type="button">mamaya</button>
         </div>
     </div>
 

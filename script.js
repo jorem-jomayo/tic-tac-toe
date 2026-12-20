@@ -86,6 +86,9 @@
         aiThinking: false,
         peer: null,
         conn: null,
+        voiceCall: null,
+        pendingVoiceCall: null,
+        localAudioStream: null,
         isHost: false,
         myPlayerMark: null,
         connected: false,
@@ -94,6 +97,9 @@
         capturedPieces: { w: [], b: [] },
         enPassant: null,
         castling: { wK: true, wQ: true, bK: true, bQ: true },
+        chatMessages: [],
+        chatUnread: 0,
+        chatOpen: true,
     };
     let aiTimer = null;
     let drawRestartTimer = null;
@@ -135,6 +141,9 @@
     const appNoticeTitle = $('appNoticeTitle');
     const appNoticeMessage = $('appNoticeMessage');
     const dismissAppNotice = $('dismissAppNotice');
+    const updateNotice = $('updateNotice');
+    const refreshGameBtn = $('refreshGameBtn');
+    const laterUpdateBtn = $('laterUpdateBtn');
     const welcomeSheet = $('welcomeSheet');
     const welcomeMessage = $('welcomeMessage');
     const continueWelcomeBtn = $('continueWelcomeBtn');
@@ -157,8 +166,20 @@
     const cancelProfileBtn = $('cancelProfileBtn'), saveProfileBtn = $('saveProfileBtn');
     const resetBtn = $('resetBtn');
     const backBtn = $('backBtn');
+    const chatShell = $('chatShell');
+    const chatPanel = $('chatPanel');
+    const chatMessages = $('chatMessages');
+    const chatForm = $('chatForm');
+    const chatInput = $('chatInput');
+    const voiceStartBtn = $('voiceStartBtn');
+    const voiceAcceptBtn = $('voiceAcceptBtn');
+    const voiceMuteBtn = $('voiceMuteBtn');
+    const voiceEndBtn = $('voiceEndBtn');
+    const voiceStatus = $('voiceStatus');
+    const remoteAudio = $('remoteAudio');
     const lobby = $('lobby');
     const gameArea = $('gameArea');
+    const contentEl = document.querySelector('.content');
     const hostBtn = $('hostBtn');
     const joinBtn = $('joinBtn');
     const joinInput = $('joinInput');
@@ -375,6 +396,13 @@
     function resetAll() {
         resetRound();
         state.scores = { X: 0, O: 0 };
+        state.chatMessages = [];
+        state.chatUnread = 0;
+        state.chatOpen = true;
+        if (chatPanel) {
+            chatPanel.classList.remove('hidden');
+            if (chatMessages) chatMessages.replaceChildren();
+        }
     }
 
     // ---------- Win detection (pure) ----------
@@ -656,6 +684,247 @@
 
     function sendProfile(conn) {
         try { if (conn && conn.open) conn.send({ type: 'profile', profile }); } catch (e) { /* ignore */ }
+    }
+
+    function renderChat() {
+        chatMessages.replaceChildren();
+        for (const message of state.chatMessages) {
+            const row = document.createElement('div');
+            row.className = `chat-message${message.mine ? ' mine' : ''}`;
+
+            const name = document.createElement('span');
+            name.className = 'chat-name';
+            name.textContent = message.name;
+
+            const bubble = document.createElement('div');
+            bubble.className = 'chat-bubble';
+            bubble.textContent = message.text;
+
+            row.append(name, bubble);
+            chatMessages.appendChild(row);
+        }
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+
+    }
+
+    function addChatMessage(text, mine, name) {
+        const cleanText = String(text || '').trim().slice(0, 300);
+        if (!cleanText) return;
+        state.chatMessages.push({ text: cleanText, mine: Boolean(mine), name: name || (mine ? profile.name : 'Opponent') });
+        if (state.chatMessages.length > 50) state.chatMessages.shift();
+        renderChat();
+    }
+
+    function sendChatMessage() {
+        const text = chatInput.value.trim();
+        if (!text) return;
+        if (state.mode !== 'online' || !state.conn || !state.conn.open) return;
+        try {
+            state.conn.send({ type: 'chat', text: text.slice(0, 300) });
+            addChatMessage(text, true, profile.name);
+            chatInput.value = '';
+            chatInput.focus();
+        } catch (e) {
+            console.error('Could not send chat message:', e);
+        }
+    }
+
+    function updateVoiceUI(message) {
+        const hasStream = Boolean(state.localAudioStream);
+        voiceStartBtn.classList.toggle('hidden', hasStream);
+        voiceMuteBtn.classList.toggle('hidden', !hasStream);
+        voiceEndBtn.classList.toggle('hidden', !hasStream && !state.voiceCall && !state.pendingVoiceCall);
+        voiceAcceptBtn.classList.toggle('hidden', !state.pendingVoiceCall || hasStream);
+        voiceMuteBtn.textContent = hasStream && state.localAudioStream.getAudioTracks().some((track) => track.enabled)
+            ? 'mute mic'
+            : 'unmute mic';
+        if (message) voiceStatus.textContent = message;
+    }
+
+    async function requestMicrophone() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            throw new Error('Microphone access needs a supported browser and a secure HTTPS connection.');
+        }
+        try {
+            return await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        } catch (error) {
+            if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
+                throw new Error('Microphone permission was denied. Allow microphone access in your browser settings.');
+            }
+            if (error.name === 'NotFoundError' || error.name === 'DevicesNotFoundError') {
+                throw new Error('No microphone was found on this device.');
+            }
+            throw new Error(`Could not access microphone: ${error.message || error.name}`);
+        }
+    }
+
+    function stopLocalAudio() {
+        if (!state.localAudioStream) return;
+        state.localAudioStream.getTracks().forEach((track) => track.stop());
+        state.localAudioStream = null;
+        remoteAudio.srcObject = null;
+    }
+
+    function attachVoiceCall(call) {
+        state.voiceCall = call;
+        state.pendingVoiceCall = null;
+        call.on('stream', (stream) => {
+            if (state.voiceCall !== call) return;
+            remoteAudio.srcObject = stream;
+            remoteAudio.play().catch(() => {
+                voiceStatus.textContent = 'Voice connected. Press play on the audio player to hear your opponent.';
+            });
+            updateVoiceUI('voice connected');
+        });
+        call.on('close', () => {
+            if (state.voiceCall !== call) return;
+            state.voiceCall = null;
+            stopLocalAudio();
+            updateVoiceUI('voice call ended');
+        });
+        call.on('error', (error) => {
+            console.error('Voice call error:', error);
+            if (state.voiceCall !== call) return;
+            state.voiceCall = null;
+            stopLocalAudio();
+            updateVoiceUI('Voice connection failed. Try starting voice chat again.');
+        });
+    }
+
+    async function startVoiceChat() {
+        if (!state.connected || !state.peer || !state.conn) return;
+        voiceStartBtn.disabled = true;
+        try {
+            state.localAudioStream = await requestMicrophone();
+            if (!state.connected || !state.peer || !state.conn) {
+                stopLocalAudio();
+                return;
+            }
+            if (state.pendingVoiceCall) {
+                const call = state.pendingVoiceCall;
+                attachVoiceCall(call);
+                call.answer(state.localAudioStream);
+                updateVoiceUI('connecting voice…');
+            } else if (state.myPlayerMark === 'X') {
+                const call = state.peer.call(state.conn.peer, state.localAudioStream);
+                if (!call) throw new Error('Could not start the voice connection.');
+                attachVoiceCall(call);
+                updateVoiceUI('calling opponent…');
+            } else {
+                updateVoiceUI('microphone ready — waiting for X to start voice chat');
+            }
+        } catch (error) {
+            const call = state.voiceCall;
+            state.voiceCall = null;
+            if (call) call.close();
+            stopLocalAudio();
+            updateVoiceUI(error.message);
+        } finally {
+            voiceStartBtn.disabled = false;
+        }
+    }
+
+    function handleIncomingVoiceCall(call) {
+        if (!state.connected || !state.conn || call.peer !== state.conn.peer || state.voiceCall) {
+            call.close();
+            return;
+        }
+        if (state.pendingVoiceCall) state.pendingVoiceCall.close();
+        state.pendingVoiceCall = call;
+        call.on('close', () => {
+            if (state.pendingVoiceCall !== call) return;
+            state.pendingVoiceCall = null;
+            updateVoiceUI('incoming voice call ended');
+        });
+        call.on('error', (error) => {
+            console.error('Incoming voice call error:', error);
+            if (state.pendingVoiceCall !== call) return;
+            state.pendingVoiceCall = null;
+            updateVoiceUI('Voice connection failed. Try again.');
+        });
+        if (state.localAudioStream) {
+            attachVoiceCall(call);
+            call.answer(state.localAudioStream);
+            updateVoiceUI('connecting voice…');
+        } else {
+            updateVoiceUI('incoming voice call — accept to join');
+        }
+    }
+
+    async function acceptVoiceCall() {
+        const call = state.pendingVoiceCall;
+        if (!call) return;
+        voiceAcceptBtn.disabled = true;
+        try {
+            state.localAudioStream = await requestMicrophone();
+            if (state.pendingVoiceCall !== call) {
+                stopLocalAudio();
+                return;
+            }
+            attachVoiceCall(call);
+            call.answer(state.localAudioStream);
+            updateVoiceUI('connecting voice…');
+        } catch (error) {
+            if (state.voiceCall) {
+                const activeCall = state.voiceCall;
+                state.voiceCall = null;
+                activeCall.close();
+            }
+            stopLocalAudio();
+            updateVoiceUI(error.message);
+        } finally {
+            voiceAcceptBtn.disabled = false;
+        }
+    }
+
+    function endVoiceChat(silent) {
+        const call = state.voiceCall || state.pendingVoiceCall;
+        state.voiceCall = null;
+        state.pendingVoiceCall = null;
+        stopLocalAudio();
+        if (call) call.close();
+        updateVoiceUI(silent ? 'voice is off' : 'voice chat ended');
+    }
+
+    const UPDATE_CHECK_FILES = ['index.html', 'script.js', 'style.css', 'config.js'];
+    let updateSnapshot = null;
+    let lastDetectedSnapshot = null;
+    let updateCheckInFlight = false;
+
+    async function readUpdateSnapshot() {
+        const entries = await Promise.all(UPDATE_CHECK_FILES.map(async (file) => {
+            const url = new URL(file, window.location.href);
+            url.searchParams.set('__update_check', String(Date.now()));
+            const response = await fetch(url, { cache: 'no-store' });
+            if (!response.ok) throw new Error(`Could not check ${file}: HTTP ${response.status}`);
+            return [file, await response.text()];
+        }));
+        return Object.fromEntries(entries);
+    }
+
+    function snapshotsMatch(left, right) {
+        return UPDATE_CHECK_FILES.every((file) => left[file] === right[file]);
+    }
+
+    async function checkForGameUpdates() {
+        if (window.location.protocol === 'file:' || updateCheckInFlight) return;
+        updateCheckInFlight = true;
+        try {
+            const latest = await readUpdateSnapshot();
+            if (!updateSnapshot) {
+                updateSnapshot = latest;
+            } else if (!snapshotsMatch(updateSnapshot, latest)) {
+                const isNewUpdate = !lastDetectedSnapshot || !snapshotsMatch(lastDetectedSnapshot, latest);
+                lastDetectedSnapshot = latest;
+                if (isNewUpdate) {
+                    updateNotice.classList.remove('hidden');
+                }
+            }
+        } catch (error) {
+            console.warn('Could not check for game updates:', error);
+        } finally {
+            updateCheckInFlight = false;
+        }
     }
 
     // Who is playing X / O right now
@@ -1334,6 +1603,15 @@
         const appName = gameArea.classList.contains('hidden')
             ? 'games'
             : isChess ? 'chess' : 'tic tac toe';
+        contentEl.classList.toggle(
+            'game-layout',
+            state.mode === 'online' && !gameArea.classList.contains('hidden'),
+        );
+        chatShell.classList.toggle(
+            'hidden',
+            state.mode !== 'online' || gameArea.classList.contains('hidden') || !state.connected,
+        );
+        renderChat();
         quickJoinForm.classList.toggle(
             'hidden',
             !gameArea.classList.contains('hidden') || !onlineSection.classList.contains('hidden'),
@@ -1894,6 +2172,7 @@
     function setupPeer(customId) {
         const iceServers = (window.TTT_CONFIG && window.TTT_CONFIG.iceServers) || DEFAULT_ICE;
         state.peer = new Peer(customId, { debug: 1, config: { iceServers } });
+        state.peer.on('call', handleIncomingVoiceCall);
         state.peer.on('connection', (conn) => {
             if (state.conn) { conn.close(); return; }
             state.conn = conn;
@@ -1943,6 +2222,8 @@
             if (data.type === 'profile') {
                 state.opp = sanitizeProfile(data.profile, 'Opponent');
                 updateUI();
+            } else if (data.type === 'chat') {
+                addChatMessage(data.text, false, state.opp ? state.opp.name : 'Opponent');
             } else if (data.type === 'move') {
                 if (state.gameOver) return;
                 if (state.isHost && state.timedMode && isTurnTimerExpired()) {
@@ -2019,6 +2300,7 @@
     function disconnectOnline(silent) {
         const conn = state.conn;
         const peer = state.peer;
+        endVoiceChat(true);
         state.conn = null;   // detach first so close handlers ignore it
         state.peer = null;
         state.connected = false;
@@ -2058,7 +2340,23 @@
     boardEl.addEventListener('click', handleBoardClick);
     resetBtn.addEventListener('click', () => newGame(true));
     backBtn.addEventListener('click', () => goBackToLobby());
+    chatForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        sendChatMessage();
+    });
+    voiceStartBtn.addEventListener('click', startVoiceChat);
+    voiceAcceptBtn.addEventListener('click', acceptVoiceCall);
+    voiceMuteBtn.addEventListener('click', () => {
+        if (!state.localAudioStream) return;
+        const tracks = state.localAudioStream.getAudioTracks();
+        const enable = tracks.some((track) => !track.enabled);
+        tracks.forEach((track) => { track.enabled = enable; });
+        updateVoiceUI(enable ? 'microphone on' : 'microphone muted');
+    });
+    voiceEndBtn.addEventListener('click', () => endVoiceChat(false));
     dismissAppNotice.addEventListener('click', () => appNotice.classList.add('hidden'));
+    refreshGameBtn.addEventListener('click', () => window.location.reload());
+    laterUpdateBtn.addEventListener('click', () => updateNotice.classList.add('hidden'));
     continueWelcomeBtn.addEventListener('click', () => {
         welcomePending = false;
         welcomeSheet.classList.add('hidden');
@@ -2103,6 +2401,9 @@
     });
 
     window.addEventListener('beforeunload', () => disconnectOnline(true));
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) checkForGameUpdates();
+    });
 
     // ---------- Init ----------
     setMode('offline');
@@ -2117,6 +2418,8 @@
 
     initHostBadge();
     initProfileUI();
+    checkForGameUpdates();
+    window.setInterval(checkForGameUpdates, 60 * 1000);
 
     if (pendingInviteCode) {
         setMode('online');

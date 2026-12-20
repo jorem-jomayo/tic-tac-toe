@@ -35,6 +35,11 @@ Pwede ring piliin ang **Timed** sa setup bago magsimula, at pumili ng **15, 30, 
 
 May sound effect sa mga pindot at galaw, at magkakaibang tunog para sa panalo, talo, tabla, at pag-alis ng kalaban.
 
+May **voice chat** din sa kaliwang panel habang online game. Pindutin ang **Start voice** at payagan ang microphone; kailangang tanggapin ng kalaban ang tawag kung hindi pa siya nag-start ng voice chat. Pwede mong i-mute ang mic o piliin ang **Leave voice** anumang oras. Hindi bubuksan ang microphone hangga't hindi mo ito pinipindot.
+
+Habang bukas ang page, pana-panahong sinusuri ng laro kung may bagong code. Kapag may update, may lalabas na abiso na may **i-refresh** o **mamaya**; hindi awtomatikong ire-reload ang page para hindi maputol ang kasalukuyang laro.
+
+
 ---
 
 ## Option A — VS Code Port Forwarding (pinakamabilis)

@@ -10,6 +10,15 @@ A game that can be played **solo/offline** or **online** against another player.
 | Challenge someone online, **quickly, right now** | [Option A: VS Code Port Forwarding](#option-a--vs-code-port-forwarding-fastest) |
 | Challenge someone online, **with a permanent link** | [Option B: GitHub Pages](#option-b--github-pages-always-online) |
 
+## LAN play (same Wi-Fi/router, no internet needed)
+
+1. On the host PC, open this folder in a terminal and run `npm install` (once, needs internet).
+2. Run `node serve.js`. If Windows Firewall asks, allow Node.js on private networks (ports 8080 and 8081).
+3. On **both** devices, open the `http://192.168.x.x:8080` address shown (not `localhost`).
+4. One player: **Online → Start → Host Game**. The other: open the invite link or enter the room code.
+
+Voice chat does not work over plain `http://` LAN addresses because browsers block the microphone there.
+
 ## Chess
 
 In the lobby, select **Chess** to play on an 8×8 board. It can be played offline against another player or the computer (**Easy**, **Normal**, or **Hard**: higher levels search more moves), and it can also be played online. Choose a piece, then choose a legal square to move it. The game is a draw by stalemate, insufficient material, threefold repetition, or the 50-move rule.

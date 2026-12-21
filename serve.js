@@ -4,9 +4,32 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 
 const PORT = parseInt(process.env.PORT || process.argv[2] || '8080', 10);
 const ROOT = __dirname;
+const PEER_PORT = PORT + 1;
+
+// LAN mode: after `npm install`, matchmaking and the PeerJS library come from this PC (no internet needed).
+let lan = null;
+try {
+    lan = {
+        PeerServer: require('peer').PeerServer,
+        client: path.join(path.dirname(require.resolve('peerjs/package.json')), 'dist', 'peerjs.min.js'),
+    };
+} catch (e) { /* not installed: the game uses the public PeerJS server */ }
+
+// Changes files only as they are sent, so the copies on disk still work on GitHub Pages.
+function adapt(urlPath, data) {
+    if (!lan) return data;
+    if (urlPath === '/index.html') {
+        return data.toString().replace('https://unpkg.com/peerjs@1.5.1/dist/peerjs.min.js', 'peerjs.min.js');
+    }
+    if (urlPath === '/config.js') {
+        return data + `\nif (location.protocol === 'http:') window.TTT_CONFIG.peer = { host: location.hostname, port: ${PEER_PORT}, path: '/ttt', secure: false };\n`;
+    }
+    return data;
+}
 const TYPES = {
     '.html': 'text/html; charset=utf-8',
     '.css': 'text/css; charset=utf-8',
@@ -42,7 +65,7 @@ const server = http.createServer((req, res) => {
     const type = TYPES[path.extname(urlPath).toLowerCase()];
     if (!type || urlPath.split('/').some((segment) => segment.startsWith('.'))) return send(res, 404, 'Not found');
 
-    const file = path.resolve(ROOT, '.' + urlPath);
+    const file = lan && urlPath === '/peerjs.min.js' ? lan.client : path.resolve(ROOT, '.' + urlPath);
     if (!file.startsWith(ROOT + path.sep)) return send(res, 403, 'Forbidden');   // no path traversal
 
     fs.readFile(file, (err, data) => {
@@ -52,7 +75,7 @@ const server = http.createServer((req, res) => {
             'Cache-Control': 'no-cache',
             'X-Content-Type-Options': 'nosniff',
         });
-        res.end(req.method === 'HEAD' ? undefined : data);
+        res.end(req.method === 'HEAD' ? undefined : adapt(urlPath, data));
     });
 });
 
@@ -65,7 +88,15 @@ server.on('error', (err) => {
     process.exit(1);
 });
 
-server.listen(PORT, () => {
-    console.log(`tic tac toe running at http://localhost:${PORT}`);
-    console.log(`In VS Code, forward port ${PORT} from the Ports panel and set its visibility to Public.`);
+server.listen(PORT, '0.0.0.0', () => {
+    if (!lan) {
+        console.log(`tic tac toe running at http://localhost:${PORT}`);
+        console.log('For LAN play, run "npm install" once, then start this again.');
+        return;
+    }
+    lan.PeerServer({ host: '0.0.0.0', port: PEER_PORT, path: '/ttt' });
+    console.log('tic tac toe LAN mode. Open one of these on BOTH devices:');
+    Object.values(os.networkInterfaces()).flat()
+        .filter((n) => n.family === 'IPv4' && !n.internal)
+        .forEach((n) => console.log(`  http://${n.address}:${PORT}`));
 });

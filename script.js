@@ -2457,8 +2457,15 @@
 
     function setupPeer(customId) {
         const iceServers = (window.TTT_CONFIG && window.TTT_CONFIG.iceServers) || DEFAULT_ICE;
-        state.peer = new Peer(customId, { debug: 1, config: { iceServers } });
+        state.peer = new Peer(customId, { ...((window.TTT_CONFIG && window.TTT_CONFIG.peer) || {}), debug: 1, config: { iceServers } });
         state.peer.on('call', handleIncomingVoiceCall);
+        const peer = state.peer;
+        // Lost the matchmaking server (Wi-Fi blip, phone switched apps): reconnect so the room code keeps working.
+        peer.on('disconnected', () => {
+            setTimeout(() => {
+                if (state.peer === peer && !peer.destroyed && peer.disconnected) peer.reconnect();
+            }, 2000);
+        });
         state.peer.on('connection', (conn) => {
             if (state.conn) { conn.close(); return; }
             state.conn = conn;
@@ -2558,6 +2565,8 @@
         hostBtn.disabled = true;
         hostBtn.textContent = 'Waiting…';
         state.peer.on('open', () => {
+            hostBtn.disabled = true;
+            hostBtn.textContent = 'Waiting…';
             roomIdText.textContent = code;
             hostIdDisplay.classList.remove('hidden');
             connectionStatus.textContent = 'Send the invite link (or the code) to your opponent.';
@@ -2567,11 +2576,19 @@
     function joinGame() {
         const code = parseRoomInput(joinInput.value);
         if (!code) { connectionStatus.textContent = 'Please enter a room code or invite link.'; return; }
-        if (state.peer && state.isHost && !state.connected) disconnectOnline(true);   // stop hosting before joining another room
-        if (!state.peer) setupPeer(undefined);
+        disconnectOnline(true);   // always start fresh: a failed earlier attempt can leave a dead peer behind
+        setupPeer(undefined);
+        const peer = state.peer;
         connectionStatus.textContent = 'Connecting…';
-        const go = () => connectToPeer(ROOM_PREFIX + code);
-        if (state.peer.id) go(); else state.peer.once('open', go);
+        peer.once('open', () => { if (state.peer === peer) connectToPeer(ROOM_PREFIX + code); });
+        setTimeout(() => {
+            if (state.peer !== peer || state.connected) return;
+            // Keep a more specific error (such as "Room not found") if one is already showing.
+            if (connectionStatus.textContent !== 'Connecting…') return;
+            connectionStatus.textContent = peer.open
+                ? 'Could not connect. The network may be blocking peer-to-peer (see README → TURN).'
+                : 'Cannot reach the matchmaking server. Check your internet or firewall.';
+        }, 15000);
     }
 
     function connectToPeer(remoteId) {
@@ -2580,12 +2597,6 @@
         state.isHost = false;
         state.myPlayerMark = 'O';
         setupConnection(conn);
-        setTimeout(() => {
-            if (state.conn === conn && !state.connected) {
-                connectionStatus.textContent =
-                    'Could not connect. The room may not exist, or the network blocks peer-to-peer (see README → TURN).';
-            }
-        }, 15000);
     }
 
     function disconnectOnline(silent) {

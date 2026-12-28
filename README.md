@@ -29,6 +29,14 @@ A round is a draw as soon as no line can still be completed (every possible line
 
 **New game (online):** when either player presses **New Game**, the other player sees **Accept / Decline**. The board and scores reset only if they accept. Pressing the button again cancels your request.
 
+## UNO
+
+In the lobby, press **UNO**. You can play against 1–9 computers, or host an online room and choose exactly how many players (**2 to 10**, including you). Share the invite link or the room code; players join from **Join online**. In the room, the host can **Add computer** and then **Start game**. Nobody can join after the game starts.
+
+Rules: match the colour or the number/symbol. **Skip**, **Reverse** (acts as Skip with 2 players), **+2**, **Wild**, and **Wild +4** (only when you have no card of the current colour). If you cannot play, draw one card; if it fits you may play it, otherwise your turn passes. Press **UNO!** when you have 2 cards or fewer. If someone reaches 1 card without calling it, any player can press **Catch!** to make them draw 2. The first to empty their hand wins the round, and the host can start the **Next round**.
+
+The host's browser deals the cards and checks every move; other players only receive their own hand. If a player leaves, their cards go back into the deck.
+
 ## Chess
 
 In the lobby, select **Chess** to play on an 8×8 board. It can be played offline against another player or the computer (**Easy**, **Normal**, or **Hard**: higher levels search more moves), and it can also be played online. Choose a piece, then choose a legal square to move it. The game is a draw by stalemate, insufficient material, threefold repetition, or the 50-move rule.
@@ -95,7 +103,7 @@ No server needs to run on your PC.
 ### Easier: use the website with no Git
 1. Go to https://github.com/new, enter a repository name such as `tictactoe`, select **Public**, then select **Create repository**.
 2. Select **uploading an existing file** and upload:
-   `index.html`, `style.css`, `script.js`, `relay.js`, `config.js`, `favicon.svg`, `AlmostAlmost-4x.gif`, `GIGACHAD-4x.gif`, `NOOOO-4x.gif`, and `gg-4x.gif`.
+   `index.html`, `style.css`, `script.js`, `relay.js`, `uno.js`, `config.js`, `favicon.svg`, `AlmostAlmost-4x.gif`, `GIGACHAD-4x.gif`, `NOOOO-4x.gif`, and `gg-4x.gif`.
 3. Select **Commit changes**.
 4. Go to **Settings → Pages**. Under **Source**, select **Deploy from a branch**, branch **main**, folder **/ (root)**, then **Save**.
 5. Wait about 1 minute. The link will appear as `https://<username>.github.io/<repo>/`.
@@ -103,7 +111,7 @@ No server needs to run on your PC.
 ### Using Git
 ```bash
 git init
-git add index.html style.css script.js relay.js config.js favicon.svg AlmostAlmost-4x.gif GIGACHAD-4x.gif NOOOO-4x.gif gg-4x.gif
+git add index.html style.css script.js relay.js uno.js config.js favicon.svg AlmostAlmost-4x.gif GIGACHAD-4x.gif NOOOO-4x.gif gg-4x.gif
 git commit -m "tic tac toe"
 git branch -M main
 git remote add origin https://github.com/<username>/<repo>.git
@@ -157,6 +165,7 @@ If the badge is yellow, open the game through a Dev Tunnel or GitHub Pages link 
 |---|---|
 | `index.html`, `style.css`, `script.js` | The game |
 | `relay.js` | Online play through MQTT relays |
+| `uno.js` | The UNO game |
 | `config.js` | Connection settings; set `brokers` in `window.TTT_CONFIG` to use other relays |
 | `serve.js` | Small server for VS Code Port Forwarding and LAN play |
 | `package.json`, `package-lock.json` | Packages needed for LAN play |

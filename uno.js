@@ -1,0 +1,691 @@
+// UNO for 2-10 players: offline against computers, or online (the host's browser deals and checks every move).
+(() => {
+    'use strict';
+    const B = () => window.TTT_BRIDGE;
+    const $ = (id) => document.getElementById(id);
+    const COLORS = ['r', 'y', 'g', 'b'];
+    const COLOR_NAME = { r: 'red', y: 'yellow', g: 'green', b: 'blue' };
+    const MIN_PLAYERS = 2, MAX_PLAYERS = 10;
+    const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dash', 'Echo', 'Fox', 'Gus', 'Hex', 'Ivy'];
+
+    // ---------- Rules (shared by the engine and the UI) ----------
+    function buildDeck() {
+        const deck = [];
+        let id = 0;
+        for (const c of COLORS) {
+            deck.push({ id: id++, c, v: '0' });
+            for (let k = 0; k < 2; k++) for (const v of ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'S', 'R', 'D']) deck.push({ id: id++, c, v });
+        }
+        for (let k = 0; k < 4; k++) { deck.push({ id: id++, c: 'w', v: 'W' }); deck.push({ id: id++, c: 'w', v: 'F' }); }
+        return deck;
+    }
+    function shuffle(a) {
+        for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+        return a;
+    }
+    // Wild Draw 4 may only be played when you hold no card of the current colour.
+    function canPlay(card, hand, top, color) {
+        if (card.v === 'F') return !hand.some((h) => h.c === color);
+        return card.c === 'w' || card.c === color || card.v === top.v;
+    }
+    const ORDER = { r: 0, y: 1, g: 2, b: 3, w: 4 };
+    const sortHand = (h) => h.sort((a, b) => ORDER[a.c] - ORDER[b.c] || a.v.localeCompare(b.v));
+    const symbol = (v) => ({ S: '⊘', R: '⇄', D: '+2', W: '★', F: '+4' })[v] || v;
+
+    // ---------- Engine (runs only on the host) ----------
+    class Game {
+        constructor() {
+            this.players = [];        // { id, name, avatar, bot, hand, called, wins }
+            this.phase = 'lobby';
+            this.round = 0;
+            this.winner = null;
+            this.msg = '';
+            this.deck = []; this.discard = [];
+            this.dir = 1; this.cur = 0; this.color = 'r'; this.drawn = null;
+        }
+        by(id) { return this.players.find((p) => p.id === id); }
+        name(p) { return p.name; }
+        top() { return this.discard[this.discard.length - 1]; }
+        deal() {
+            this.deck = shuffle(buildDeck());
+            this.discard = [];
+            for (const p of this.players) { p.hand = []; p.called = false; }
+            for (let k = 0; k < 7; k++) for (const p of this.players) p.hand.push(this.deck.pop());
+            const i = this.deck.findIndex((c) => /^[0-9]$/.test(c.v));
+            this.discard.push(this.deck.splice(i, 1)[0]);
+            this.color = this.top().c;
+            this.dir = 1; this.drawn = null; this.winner = null;
+            this.cur = this.round % this.players.length;
+            this.round++;
+            this.phase = 'play';
+            this.msg = `${this.players[this.cur].name} starts.`;
+        }
+        drawOne(p) {
+            if (!this.deck.length && this.discard.length > 1) {
+                const keep = this.discard.pop();
+                this.deck = shuffle(this.discard);
+                this.discard = [keep];
+            }
+            const card = this.deck.pop();
+            if (card) { p.hand.push(card); p.called = false; }
+            return card || null;
+        }
+        next(skip = 0) {
+            const n = this.players.length;
+            this.cur = (((this.cur + this.dir * (1 + skip)) % n) + n) % n;
+            this.drawn = null;
+        }
+        // Returns an error string, or null when the action was accepted.
+        act(pid, a) {
+            const p = this.by(pid);
+            if (!p || !a || typeof a !== 'object') return 'bad';
+            if (a.type === 'uno') {
+                if (this.phase === 'play' && p.hand.length <= 2) { p.called = true; this.msg = `${p.name} shouts UNO!`; return null; }
+                return 'bad';
+            }
+            if (a.type === 'catch') {
+                const t = this.by(a.target);
+                if (this.phase !== 'play' || !t || t === p || t.hand.length !== 1 || t.called) return 'late';
+                this.drawOne(t); this.drawOne(t);
+                this.msg = `${p.name} caught ${t.name} without UNO! +2 cards.`;
+                return null;
+            }
+            if (this.phase !== 'play' || this.players[this.cur] !== p) return 'turn';
+            if (a.type === 'draw') {
+                if (this.drawn !== null) return 'bad';
+                const card = this.drawOne(p);
+                if (!card) { this.msg = `${p.name} cannot draw.`; this.next(); return null; }
+                if (canPlay(card, p.hand, this.top(), this.color)) { this.drawn = card.id; this.msg = `${p.name} drew a card.`; }
+                else { this.msg = `${p.name} drew and passed.`; this.next(); }
+                return null;
+            }
+            if (a.type === 'pass') {
+                if (this.drawn === null) return 'bad';
+                this.msg = `${p.name} passed.`; this.next(); return null;
+            }
+            if (a.type === 'play') {
+                const card = p.hand.find((c) => c.id === a.card);
+                if (!card) return 'bad';
+                if (this.drawn !== null && this.drawn !== card.id) return 'bad';
+                if (!canPlay(card, p.hand, this.top(), this.color)) return 'bad';
+                if (card.c === 'w' && !COLORS.includes(a.color)) return 'color';
+                p.hand.splice(p.hand.indexOf(card), 1);
+                this.discard.push(card);
+                this.color = card.c === 'w' ? a.color : card.c;
+                if (p.hand.length !== 1) p.called = false;
+                if (!p.hand.length) {
+                    p.wins = (p.wins || 0) + 1;
+                    this.winner = p.id; this.phase = 'over'; this.drawn = null;
+                    this.msg = `${p.name} wins the round!`;
+                    return null;
+                }
+                const n = this.players.length;
+                const nextP = () => this.players[(((this.cur + this.dir) % n) + n) % n];
+                if (card.v === 'S') { this.msg = `${p.name} skipped ${nextP().name}.`; this.next(1); }
+                else if (card.v === 'R') {
+                    this.dir = -this.dir;
+                    if (n === 2) { this.msg = `${p.name} played Reverse (skip).`; this.next(1); }
+                    else { this.msg = `${p.name} reversed the direction.`; this.next(); }
+                } else if (card.v === 'D' || card.v === 'F') {
+                    const victim = nextP(), k = card.v === 'D' ? 2 : 4;
+                    for (let i = 0; i < k; i++) this.drawOne(victim);
+                    this.msg = `${victim.name} draws ${k} and loses a turn.`;
+                    this.next(1);
+                } else { this.msg = `${p.name} played ${card.c === 'w' ? 'a wild card' : COLOR_NAME[card.c] + ' ' + symbol(card.v)}.`; this.next(); }
+                return null;
+            }
+            return 'bad';
+        }
+        remove(pid) {
+            const i = this.players.findIndex((p) => p.id === pid);
+            if (i < 0) return;
+            const p = this.players[i];
+            const wasCur = i === this.cur;
+            this.deck = shuffle(this.deck.concat(p.hand));
+            this.players.splice(i, 1);
+            if (i < this.cur) this.cur--;
+            else if (wasCur) { if (this.dir === -1) this.cur--; this.drawn = null; }
+            if (this.players.length) this.cur = ((this.cur % this.players.length) + this.players.length) % this.players.length;
+            this.msg = `${p.name} left the game.`;
+        }
+        view(pid) {
+            const me = this.by(pid);
+            const playing = this.phase !== 'lobby';
+            return {
+                phase: this.phase, round: this.round, msg: this.msg, winner: this.winner, dir: this.dir, color: this.color,
+                top: playing ? this.top() : null, deck: this.deck.length,
+                cur: playing && this.players[this.cur] ? this.players[this.cur].id : null,
+                drawn: me && this.drawn !== null && this.players[this.cur] === me ? this.drawn : null,
+                hand: me && playing ? sortHand(me.hand.slice()) : [],
+                seats: this.players.map((p) => ({ id: p.id, n: p.hand ? p.hand.length : 0, called: !!p.called, wins: p.wins || 0 })),
+            };
+        }
+    }
+
+    function botMove(g, p) {
+        const top = g.top();
+        const playable = p.hand.filter((c) => canPlay(c, p.hand, top, g.color) && (g.drawn === null || c.id === g.drawn));
+        if (!playable.length) return g.drawn !== null ? { type: 'pass' } : { type: 'draw' };
+        const plain = playable.filter((c) => c.c !== 'w');
+        const pick = (plain.length ? plain : playable)[Math.floor(Math.random() * (plain.length || playable.length))];
+        const counts = { r: 0, y: 0, g: 0, b: 0 };
+        p.hand.forEach((c) => { if (c.c !== 'w') counts[c.c]++; });
+        const color = COLORS.slice().sort((a, b) => counts[b] - counts[a])[0];
+        return { type: 'play', card: pick.id, color };
+    }
+
+    // ---------- Session (host or guest) ----------
+    const S = { game: null, role: null, conns: new Map(), peer: null, myId: null, code: '', max: 10, roster: [], hostId: null, view: null, botTimer: null, pendingWild: null };
+
+    function sanitizeRoster(list) {
+        if (!Array.isArray(list)) return [];
+        return list.slice(0, 10).filter((p) => p && typeof p.id === 'string').map((p) => {
+            const q = B().sanitizeProfile(p, 'Player');
+            return { id: String(p.id).slice(0, 12), name: q.name, avatar: q.avatar, bot: !!p.bot };
+        });
+    }
+    const me = () => B().getProfile();
+    const rosterOf = (g) => g.players.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, bot: p.bot }));
+
+    function hostBroadcast(rosterChanged) {
+        const g = S.game;
+        S.roster = rosterOf(g);
+        for (const [pid, conn] of S.conns) {
+            if (!conn.open) continue;
+            if (rosterChanged) conn.send({ type: 'roster', players: S.roster, hostId: S.hostId, max: S.max, you: pid });
+            conn.send({ type: 'view', view: g.view(pid) });
+        }
+        S.view = g.view(S.myId);
+        render();
+        scheduleBot();
+    }
+
+    function scheduleBot() {
+        clearTimeout(S.botTimer);
+        const g = S.game;
+        if (S.role !== 'host' || !g || g.phase !== 'play') return;
+        const p = g.players[g.cur];
+        if (!p || !p.bot) return;
+        S.botTimer = setTimeout(() => {
+            if (g !== S.game || g.phase !== 'play' || g.players[g.cur] !== p) return;
+            if (p.hand.length === 2) p.called = true;
+            g.act(p.id, botMove(g, p));
+            if (p.hand.length === 1) p.called = true;
+            hostBroadcast(false);
+        }, 1000 + Math.random() * 600);
+    }
+
+    function hostAct(pid, a) {
+        const g = S.game;
+        if (!g) return;
+        const before = g.phase;
+        g.act(pid, a);
+        hostBroadcast(false);
+        if (g.phase === 'over' && before !== 'over') finishSound();
+    }
+
+    function finishSound() {
+        const g = S.game;
+        if (g.winner === S.myId) { B().sound('win'); B().confetti(); } else B().sound('loss');
+    }
+
+    function send(a) {
+        if (S.role === 'host') hostAct(S.myId, a);
+        else if (S.conn && S.conn.open) S.conn.send(a);
+    }
+
+    function addPlayer(id, profile, bot) {
+        const q = B().sanitizeProfile(profile, bot ? 'Computer' : 'Player');
+        S.game.players.push({ id, name: q.name, avatar: q.avatar, bot: !!bot, hand: [], called: false, wins: 0 });
+    }
+    let nextId = 1;
+    const newId = () => 'p' + (nextId++);
+
+    function startHosting(max, bots) {
+        reset();
+        S.role = 'host'; S.max = max; S.myId = 'host'; S.hostId = 'host';
+        S.game = new Game();
+        addPlayer('host', me(), false);
+        if (bots) {
+            const names = shuffle(BOT_NAMES.slice());
+            for (let i = 0; i < bots; i++) { addPlayer(newId(), { name: names[i] }, true); S.game.players[S.game.players.length - 1].avatar = { type: 'emoji', emoji: '🤖', color: '#64748B' }; }
+            S.offline = true;
+            S.game.deal();
+            hostBroadcast(true);
+            return;
+        }
+        S.offline = false;
+        S.code = B().makeCode();
+        showScreen('room');
+        $('unoRoomInfo').textContent = 'Connecting…';
+        const peer = new window.Peer('uno-' + S.code);
+        S.peer = peer;
+        peer.on('open', () => { if (S.peer === peer) { hostBroadcast(true); } });
+        peer.on('error', (e) => { if (S.peer === peer) notice('Could not reach the relay', 'Check your internet connection and try again.', true); });
+        peer.on('connection', (conn) => onGuest(conn));
+        hostBroadcast(true);
+    }
+
+    function onGuest(conn) {
+        let pid = null;
+        conn.on('open', () => {
+            const g = S.game;
+            if (!g || g.phase !== 'lobby') { conn.send({ type: 'full', why: 'This game has already started.' }); setTimeout(() => conn.close(), 300); return; }
+            if (g.players.length >= S.max) { conn.send({ type: 'full', why: 'This room is full.' }); setTimeout(() => conn.close(), 300); return; }
+        });
+        conn.on('data', (d) => {
+            if (!d || typeof d !== 'object' || !S.game) return;
+            if (d.type === 'join' && !pid) {
+                const g = S.game;
+                if (g.phase !== 'lobby' || g.players.length >= S.max) return;
+                pid = newId();
+                addPlayer(pid, d.profile, false);
+                S.conns.set(pid, conn);
+                hostBroadcast(true);
+            } else if (pid) hostAct(pid, d);
+        });
+        conn.on('close', () => {
+            if (!pid || !S.conns.has(pid)) return;
+            S.conns.delete(pid);
+            const g = S.game;
+            g.remove(pid);
+            if (g.phase === 'play' && g.players.filter((p) => !p.bot).length < 1) g.phase = 'lobby';
+            else if (g.phase === 'play' && g.players.length < 2) { g.phase = 'lobby'; g.msg = 'Not enough players. Back to the room.'; }
+            hostBroadcast(true);
+        });
+    }
+
+    function startJoining(code) {
+        code = (code || '').trim().toUpperCase().replace(/^.*[?&]uno=/i, '').replace(/^UNO-/i, '');
+        if (!code) { $('unoJoinMsg').textContent = 'Enter a room code or invite link.'; return; }
+        reset();
+        S.role = 'guest'; S.code = code;
+        $('unoJoinMsg').textContent = 'Connecting…';
+        const peer = new window.Peer();
+        S.peer = peer;
+        peer.once('open', () => {
+            if (S.peer !== peer) return;
+            const conn = peer.connect('uno-' + code);
+            S.conn = conn;
+            conn.on('open', () => conn.send({ type: 'join', profile: me() }));
+            conn.on('data', (d) => onHostData(conn, d));
+            conn.on('close', () => { if (S.conn === conn && S.role === 'guest') notice('Disconnected', 'The host left or the connection dropped.', true); });
+        });
+        peer.on('error', (e) => {
+            if (S.peer !== peer) return;
+            const m = e && e.type === 'peer-unavailable' ? 'Room not found. Check the code, and make sure the host is waiting.' : 'Cannot reach the relay. Check your internet connection.';
+            reset(); $('unoJoinMsg').textContent = m;
+        });
+        setTimeout(() => { if (S.peer === peer && !S.view && $('unoJoinMsg').textContent === 'Connecting…') { reset(); $('unoJoinMsg').textContent = 'Could not connect. The host may be offline.'; } }, 16000);
+    }
+
+    function onHostData(conn, d) {
+        if (conn !== S.conn || !d || typeof d !== 'object') return;
+        if (d.type === 'full') { const m = typeof d.why === 'string' ? d.why.slice(0, 80) : 'Cannot join.'; reset(); showScreen('join'); $('unoJoinMsg').textContent = m; }
+        else if (d.type === 'roster') {
+            S.roster = sanitizeRoster(d.players);
+            S.hostId = typeof d.hostId === 'string' ? d.hostId : null;
+            S.myId = typeof d.you === 'string' ? d.you : S.myId;
+            if (Number.isInteger(d.max) && d.max >= MIN_PLAYERS && d.max <= MAX_PLAYERS) S.max = d.max;
+            if (!$('unoRoom').classList.contains('hidden') || !S.view) showScreen('room');
+        } else if (d.type === 'view' && d.view && typeof d.view === 'object') {
+            const prev = S.view;
+            S.view = d.view;
+            render();
+            if (d.view.phase === 'over' && (!prev || prev.phase !== 'over')) {
+                if (d.view.winner === S.myId) { B().sound('win'); B().confetti(); } else B().sound('loss');
+            } else if (prev && prev.msg !== d.view.msg) B().sound('move');
+        }
+    }
+
+    function reset() {
+        clearTimeout(S.botTimer);
+        try { if (S.conn) S.conn.close(); } catch (e) { /* ignore */ }
+        for (const c of S.conns.values()) { try { c.close(); } catch (e) { /* ignore */ } }
+        try { if (S.peer) S.peer.destroy(); } catch (e) { /* ignore */ }
+        Object.assign(S, { tips: stored('uno-tips') !== '0', lastView: null, flyFrom: null, game: null, role: null, conns: new Map(), peer: null, conn: null, myId: null, code: '', roster: [], hostId: null, view: null, pendingWild: null, offline: false });
+    }
+
+    // ---------- UI ----------
+    let built = false, screen = 'home';
+    function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+
+    function build() {
+        if (built) return;
+        built = true;
+        const root = el('section', 'uno hidden'); root.id = 'unoScreen';
+        root.innerHTML = `
+        <div class="uno-panel" id="unoHome">
+            <h2 class="uno-title">UNO</h2>
+            <div class="uno-block"><span class="option-label">Play vs computer · how many computers (1–9)</span>
+                <div class="uno-step" id="unoBotSeg"></div>
+                <button class="btn-proceed" id="unoPlayBots" type="button">Start</button></div>
+            <div class="uno-block"><span class="option-label">Host online · how many players (2–10, including you)</span>
+                <div class="uno-step" id="unoMaxSeg"></div>
+                <button class="btn-proceed" id="unoHost" type="button">Host game</button></div>
+            <div class="uno-block"><span class="option-label">Join online</span>
+                <input id="unoCode" type="text" maxlength="120" placeholder="Room code or invite link" autocomplete="off" />
+                <button class="btn-proceed" id="unoJoin" type="button">Join</button>
+                <div class="uno-msg" id="unoJoinMsg"></div></div>
+            <button class="btn" id="unoHow" type="button">How to play UNO</button>
+            <button class="btn" id="unoBack" type="button">Back</button>
+        </div>
+        <div class="uno-panel hidden" id="unoRoom">
+            <h2 class="uno-title">UNO room</h2>
+            <div class="uno-msg" id="unoRoomInfo"></div>
+            <div class="uno-roster" id="unoRoster"></div>
+            <div class="uno-row" id="unoRoomBtns"></div>
+        </div>
+        <div class="hidden" id="unoTable">
+            <div class="uno-top"><span id="unoCodeBadge"></span>
+                <span class="uno-topbtns"><button class="btn uno-leave" id="unoHelp" type="button" aria-label="How to play">? Guide</button>
+                <button class="btn uno-leave" id="unoTipsBtn" type="button">Tips: on</button>
+                <button class="btn uno-leave" id="unoLeave" type="button">Leave</button></span></div>
+            <div class="uno-ring" id="unoRing">
+            <div class="uno-seats" id="unoSeats"></div>
+            <div class="uno-center">
+                <button class="uno-card uno-back uno-pile" id="unoDraw" type="button" aria-label="Draw a card"><span>UNO</span></button>
+                <div id="unoTop"></div>
+                <div class="uno-info"><div id="unoColor" class="uno-colorchip"></div><div id="unoDir"></div></div>
+            </div>
+            </div>
+            <div class="uno-msg uno-status" id="unoStatus" role="status" aria-live="polite"></div>
+            <div class="uno-hint hidden" id="unoHint"></div>
+            <div class="uno-actions">
+                <button class="btn" id="unoPass" type="button">Pass</button>
+                <button class="btn uno-callbtn" id="unoCall" type="button">UNO!</button>
+            </div>
+            <div class="uno-hand" id="unoHand"></div>
+        </div>
+        <div class="app-notice-backdrop hidden" id="unoColorPick"><div class="app-notice"><h2>Choose a colour</h2>
+            <div class="uno-colors" id="unoColors"></div></div></div>
+        <div class="app-notice-backdrop hidden" id="unoGuide" role="dialog" aria-modal="true" aria-labelledby="unoGuideTitle"><div class="app-notice uno-guide">
+            <h2 id="unoGuideTitle">How to play UNO</h2>
+            <div class="uno-guide-body">
+              <h3>Goal</h3>
+              <p>Be the first player to get rid of all your cards.</p>
+              <h3>On your turn</h3>
+              <p>Play a card that matches the <b>top card</b> by <b>colour</b>, <b>number</b> or <b>symbol</b>. Cards you can play have a yellow outline; just tap one.</p>
+              <p>No card fits? Tap the <b>draw pile</b> to draw one card. If it fits you may play it, or press <b>Pass</b>.</p>
+              <h3>Special cards</h3>
+              <div class="uno-g"><span class="uno-mini c-r">⊘</span><span><b>Skip</b>: the next player loses their turn.</span></div>
+              <div class="uno-g"><span class="uno-mini c-b">⇄</span><span><b>Reverse</b>: the direction flips. With 2 players it works like Skip.</span></div>
+              <div class="uno-g"><span class="uno-mini c-g">+2</span><span><b>Draw 2</b>: the next player draws 2 cards and loses their turn.</span></div>
+              <div class="uno-g"><span class="uno-mini c-w">★</span><span><b>Wild</b>: play it any time, then choose the new colour.</span></div>
+              <div class="uno-g"><span class="uno-mini c-w">+4</span><span><b>Wild +4</b>: next player draws 4 and loses their turn, and you choose the colour. You can only play it when you have <b>no card of the current colour</b>.</span></div>
+              <h3>Say UNO!</h3>
+              <p>When you are down to <b>2 cards</b>, press <b>UNO!</b>. If you reach 1 card without calling it, anyone can press <b>Catch!</b> and you must draw 2 cards.</p>
+              <h3>Tips for beginners</h3>
+              <ul>
+                <li>Try to keep a mix of colours, so you are rarely stuck.</li>
+                <li>Keep Wild cards for when nothing else fits.</li>
+                <li>Change the colour to the one you hold the most.</li>
+                <li>Watch the card counts. When someone has 1 card, use Skip, +2 or +4 on them.</li>
+                <li>Do not forget the UNO! button. It is easy to miss.</li>
+                <li>You can press UNO! or Catch! even when it is not your turn.</li>
+              </ul>
+              <h3>Playing online</h3>
+              <p>The host picks how many players (2 to 10, including themselves), shares the invite link or room code, and presses Start. The host can also add computer players to fill empty seats.</p>
+            </div>
+            <button class="btn btn-primary" id="unoGuideOk" type="button">Got it</button>
+        </div></div>
+        <div class="app-notice-backdrop hidden" id="unoNotice"><div class="app-notice"><h2 id="unoNoticeTitle"></h2><p id="unoNoticeMsg"></p>
+            <button class="btn btn-primary" id="unoNoticeOk" type="button">OK</button></div></div>`;
+        const content = document.querySelector('.content');
+        content.parentNode.insertBefore(root, content.nextSibling);
+
+        // A number picker: - 4 +
+        const stepper = (host, min, maxV, init, fmt, onPick) => {
+            let val = init;
+            const minus = el('button', 'uno-stepbtn', '−'), plus = el('button', 'uno-stepbtn', '+'), out = el('div', 'uno-stepval');
+            minus.type = plus.type = 'button';
+            minus.setAttribute('aria-label', 'Fewer'); plus.setAttribute('aria-label', 'More');
+            const draw = () => { out.textContent = fmt(val); minus.disabled = val <= min; plus.disabled = val >= maxV; onPick(val); };
+            minus.addEventListener('click', () => { if (val > min) { val--; draw(); } });
+            plus.addEventListener('click', () => { if (val < maxV) { val++; draw(); } });
+            host.append(minus, out, plus);
+            draw();
+        };
+        let bots = 3, max = 4;
+        stepper($('unoBotSeg'), 1, MAX_PLAYERS - 1, 3, (v) => v + (v === 1 ? ' computer' : ' computers'), (v) => { bots = v; });
+        stepper($('unoMaxSeg'), MIN_PLAYERS, MAX_PLAYERS, 4, (v) => v + ' players', (v) => { max = v; });
+        $('unoPlayBots').addEventListener('click', () => { B().sound('click'); startHosting(bots + 1, bots); });
+        $('unoHost').addEventListener('click', () => { B().sound('click'); startHosting(max, 0); });
+        $('unoJoin').addEventListener('click', () => { B().sound('click'); startJoining($('unoCode').value); });
+        $('unoCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') startJoining($('unoCode').value); });
+        $('unoBack').addEventListener('click', close);
+        $('unoHow').addEventListener('click', openGuide);
+        $('unoHelp').addEventListener('click', openGuide);
+        $('unoGuideOk').addEventListener('click', () => $('unoGuide').classList.add('hidden'));
+        $('unoTipsBtn').addEventListener('click', () => { S.tips = !S.tips; store('uno-tips', S.tips ? '1' : '0'); render(); });
+        $('unoLeave').addEventListener('click', () => { reset(); showScreen('home'); });
+        $('unoDraw').addEventListener('click', () => send({ type: 'draw' }));
+        $('unoPass').addEventListener('click', () => send({ type: 'pass' }));
+        $('unoCall').addEventListener('click', () => send({ type: 'uno' }));
+        $('unoNoticeOk').addEventListener('click', () => $('unoNotice').classList.add('hidden'));
+        COLORS.forEach((c) => {
+            const b = el('button', 'uno-colorbtn c-' + c, COLOR_NAME[c]); b.type = 'button';
+            b.addEventListener('click', () => { $('unoColorPick').classList.add('hidden'); if (S.pendingWild !== null) send({ type: 'play', card: S.pendingWild, color: c }); S.pendingWild = null; });
+            $('unoColors').appendChild(b);
+        });
+    }
+
+    function store(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } }
+    function stored(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+    function openGuide() { store('uno-guide-seen', '1'); $('unoGuide').classList.remove('hidden'); $('unoGuideOk').focus(); }
+
+    function notice(title, msg, leave) {
+        $('unoNoticeTitle').textContent = title; $('unoNoticeMsg').textContent = msg;
+        $('unoNotice').classList.remove('hidden');
+        if (leave) { reset(); showScreen('home'); }
+    }
+
+    function showScreen(name) {
+        screen = name;
+        $('unoHome').classList.toggle('hidden', name !== 'home' && name !== 'join');
+        $('unoRoom').classList.toggle('hidden', name !== 'room');
+        $('unoTable').classList.toggle('hidden', name !== 'table');
+        if (name === 'home') $('unoJoinMsg').textContent = '';
+    }
+
+    function open(code) {
+        build();
+        document.querySelector('.content').classList.add('hidden');
+        $('unoScreen').classList.remove('hidden');
+        document.querySelector('.title').textContent = 'uno';
+        document.title = 'uno';
+        reset();
+        showScreen('home');
+        if (code) { $('unoCode').value = code; $('unoJoinMsg').textContent = 'Press Join to enter the room.'; }
+    }
+    function close() {
+        reset();
+        $('unoScreen').classList.add('hidden');
+        document.querySelector('.content').classList.remove('hidden');
+        B().refresh();
+    }
+
+    function nameOf(id) { const p = S.roster.find((x) => x.id === id); return p ? p.name : 'Player'; }
+
+    function cardEl(card, extra) {
+        const e = el('button', 'uno-card c-' + card.c + (extra ? ' ' + extra : ''));
+        e.type = 'button';
+        e.dataset.id = card.id;
+        e.append(el('span', 'uno-corner', symbol(card.v)), el('span', 'uno-mid', symbol(card.v)));
+        e.setAttribute('aria-label', (card.c === 'w' ? 'wild' : COLOR_NAME[card.c]) + ' ' + symbol(card.v));
+        return e;
+    }
+
+    // ---------- Animations ----------
+    const reducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const rectOf = (e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
+    const centerRect = (e, w, h) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2 - w / 2, y: r.top + r.height / 2 - h / 2, w, h }; };
+
+    function fly(card, from, to, opts) {
+        opts = opts || {};
+        if (!from || !to || reducedMotion()) { if (opts.done) opts.done(); return; }
+        const c = card ? cardEl(card, 'uno-static') : el('div', 'uno-card uno-back', '');
+        if (!card) c.appendChild(el('span', '', 'UNO'));
+        c.classList.add('uno-fly');
+        Object.assign(c.style, { position: 'fixed', left: from.x + 'px', top: from.y + 'px', width: from.w + 'px', height: from.h + 'px', margin: '0', zIndex: '200', pointerEvents: 'none' });
+        c.tabIndex = -1;
+        document.body.appendChild(c);
+        const dx = to.x + to.w / 2 - (from.x + from.w / 2), dy = to.y + to.h / 2 - (from.y + from.h / 2);
+        const a = c.animate([
+            { transform: 'translate(0, 0) scale(1) rotate(0deg)' },
+            { transform: `translate(${dx}px, ${dy}px) scale(${to.w / from.w}) rotate(${opts.rot || 0}deg)` },
+        ], { duration: opts.ms || 420, delay: opts.delay || 0, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)', fill: 'both' });
+        a.onfinish = () => { c.remove(); if (opts.done) opts.done(); };
+        a.oncancel = () => c.remove();
+    }
+
+    function animate(prev, v) {
+        if (!prev || prev.round !== v.round || prev.phase !== 'play' || v.phase === 'lobby') return;
+        const topEl = $('unoTop').firstChild;
+        const hand = $('unoHand');
+        const seatEl = (id) => document.querySelector(`.uno-seat[data-id="${id}"]`);
+        const cw = 56, ch = 84;
+        if (v.top && prev.top && v.top.id !== prev.top.id && topEl) {
+            const to = rectOf(topEl);
+            let from = null;
+            if (prev.cur === S.myId) from = S.flyFrom && Date.now() - S.flyFrom.t < 3000 ? S.flyFrom.rect : centerRect(hand, 66, 98);
+            else { const se = seatEl(prev.cur); if (se) from = centerRect(se, cw, ch); }
+            S.flyFrom = null;
+            if (from) {
+                const ms = 420;
+                topEl.style.visibility = 'hidden';
+                S.hideTopUntil = performance.now() + ms + 60;
+                fly(v.top, from, to, { ms, rot: (Math.random() * 24) - 12, done: () => { const t = $('unoTop').firstChild; if (t) t.style.visibility = ''; } });
+            }
+        }
+        const pile = $('unoDraw');
+        v.seats.forEach((s) => {
+            const before = prev.seats.find((x) => x.id === s.id);
+            if (!before || s.n <= before.n) return;
+            const target = s.id === S.myId ? centerRect(hand, 66, 98) : (seatEl(s.id) ? centerRect(seatEl(s.id), cw, ch) : null);
+            for (let k = 0; k < Math.min(4, s.n - before.n); k++) fly(null, rectOf(pile), target, { ms: 380, delay: k * 120 });
+        });
+    }
+
+    function render() {
+        const prevView = S.lastView;
+        S.lastView = S.view;
+        renderNow();
+        if (S.view && screen === 'table') animate(prevView, S.view);
+    }
+
+    function renderNow() {
+        const v = S.view;
+        if (!v && S.game && S.game.phase === 'lobby') { renderRoom(); return; }
+        if (!v) return;
+        if (v.phase === 'lobby') { showScreen('room'); renderRoom(); return; }
+        if (screen !== 'table') { showScreen('table'); if (!stored('uno-guide-seen')) openGuide(); }
+        $('unoCodeBadge').textContent = S.offline ? 'vs computer' : `room ${S.code}`;
+        const seats = $('unoSeats'); seats.replaceChildren();
+        // Seat everyone around a circle: you at the bottom, the others in turn order (clockwise).
+        const total = v.seats.length;
+        const myIdx = Math.max(0, v.seats.findIndex((x) => x.id === S.myId));
+        v.seats.forEach((s, idx) => {
+            const r = S.roster.find((x) => x.id === s.id) || { name: 'Player', avatar: { type: 'emoji', emoji: '🙂', color: '#64748B' } };
+            const mineSeat = s.id === S.myId;
+            const k = (idx - myIdx + total) % total;
+            const theta = (90 + (k * 360) / total) * Math.PI / 180;
+            const box = el('div', 'uno-seat' + (v.cur === s.id ? ' turn' : '') + (mineSeat ? ' me' : ''));
+            box.dataset.id = s.id;
+            box.style.left = (50 + 42 * Math.cos(theta)) + '%';
+            box.style.top = (50 + 40 * Math.sin(theta)) + '%';
+            const av = el('div', 'avatar avatar-sm'); B().renderAvatar(av, r.avatar);
+            box.append(av, el('div', 'uno-seatname', mineSeat ? 'You' : r.name), el('div', 'uno-count', `🂠 ${s.n}`));
+            if (s.wins) box.append(el('div', 'uno-wins', `🏆 ${s.wins}`));
+            if (s.n === 1) {
+                if (s.called || mineSeat) box.append(el('div', 'uno-badge', 'UNO!'));
+                else { const c = el('button', 'uno-catch', 'Catch!'); c.type = 'button'; c.addEventListener('click', () => send({ type: 'catch', target: s.id })); box.append(c); }
+            }
+            seats.appendChild(box);
+        });
+        const topHost = $('unoTop'); topHost.replaceChildren();
+        if (v.top) { const t = cardEl(v.top, 'uno-static'); t.disabled = true; if (performance.now() < (S.hideTopUntil || 0)) t.style.visibility = 'hidden'; topHost.appendChild(t); }
+        const chip = $('unoColor'); chip.className = 'uno-colorchip c-' + v.color; chip.textContent = COLOR_NAME[v.color];
+        $('unoDir').textContent = v.dir === 1 ? '↻' : '↺';
+        const mine = v.cur === S.myId && v.phase === 'play';
+        const meSeat = v.seats.find((s) => s.id === S.myId);
+        const hand = $('unoHand'); hand.replaceChildren();
+        v.hand.forEach((c) => {
+            const ok = mine && v.top && canPlay(c, v.hand, v.top, v.color) && (v.drawn === null || v.drawn === c.id);
+            const e = cardEl(c, ok ? 'playable' : 'dim');
+            e.disabled = !ok;
+            e.addEventListener('click', () => {
+                S.flyFrom = { rect: rectOf(e), t: Date.now() };
+                if (c.c === 'w') { S.pendingWild = c.id; $('unoColorPick').classList.remove('hidden'); }
+                else send({ type: 'play', card: c.id });
+            });
+            hand.appendChild(e);
+        });
+        $('unoDraw').disabled = !(mine && v.drawn === null);
+        $('unoPass').classList.toggle('hidden', !(mine && v.drawn !== null));
+        $('unoCall').classList.toggle('hidden', !(meSeat && meSeat.n <= 2 && !meSeat.called && v.phase === 'play'));
+        let status = v.msg || '';
+        if (v.phase === 'over') {
+            status = `${v.winner === S.myId ? 'You win' : nameOf(v.winner) + ' wins'} this round! 🏆`;
+            const row = el('div', 'uno-row');
+            if (S.role === 'host') { const nb = el('button', 'btn-proceed', 'Next round'); nb.type = 'button'; nb.addEventListener('click', () => { S.game.deal(); hostBroadcast(false); }); row.appendChild(nb); }
+            else row.appendChild(el('div', 'uno-msg', 'Waiting for the host to start the next round…'));
+            hand.appendChild(row);
+        } else if (mine) status = (v.drawn !== null ? 'Play the card you drew, or pass.' : 'Your turn.') + (v.msg ? ' · ' + v.msg : '');
+        else status = `${nameOf(v.cur)}'s turn.` + (v.msg ? ' · ' + v.msg : '');
+        $('unoStatus').textContent = status;
+        $('unoTable').classList.toggle('my-turn', mine);
+        $('unoTipsBtn').textContent = S.tips ? 'Tips: on' : 'Tips: off';
+        const hint = $('unoHint');
+        let tip = '';
+        if (v.phase === 'play') {
+            const playable = mine && v.top ? v.hand.filter((c) => canPlay(c, v.hand, v.top, v.color) && (v.drawn === null || v.drawn === c.id)) : [];
+            const stuckWild4 = mine && v.hand.some((c) => c.v === 'F') && !playable.some((c) => c.v === 'F') && v.hand.some((c) => c.c === v.color);
+            if (meSeat && meSeat.n <= 2 && !meSeat.called) tip = 'You are almost out of cards. Press UNO! so nobody can catch you.';
+            else if (mine && v.drawn !== null) tip = 'You drew a card that fits. Play it, or press Pass.';
+            else if (mine && playable.length) tip = 'Tap a card with a yellow outline to play it. It must match the colour, number or symbol of the top card.';
+            else if (mine) tip = 'No card fits. Tap the draw pile to draw a card.' + (stuckWild4 ? ' Wild +4 only works when you have no card of the current colour.' : '');
+            else if (v.seats.some((x) => x.id !== S.myId && x.n === 1 && !x.called)) tip = 'Someone has one card and did not say UNO! Press Catch! on them.';
+            else tip = 'Wait for your turn. You can read the guide with the ? Guide button.';
+        }
+        hint.textContent = tip ? '💡 ' + tip : '';
+        hint.classList.toggle('hidden', !S.tips || !tip);
+    }
+
+    function renderRoom() {
+        showScreen('room');
+        const g = S.game, host = S.role === 'host';
+        const list = host ? rosterOf(g) : S.roster;
+        const max = S.max;
+        const link = (() => { const u = new URL(location.href); u.search = ''; u.hash = ''; u.searchParams.set('uno', S.code); return u.toString(); })();
+        $('unoRoomInfo').textContent = `Room code: ${S.code} · ${list.length}/${max} players`;
+        const box = $('unoRoster'); box.replaceChildren();
+        list.forEach((p) => {
+            const row = el('div', 'uno-player');
+            const av = el('div', 'avatar avatar-sm'); B().renderAvatar(av, p.avatar);
+            row.append(av, el('span', 'uno-pname', p.name + (p.id === S.hostId ? ' (host)' : '') + (p.id === S.myId ? ' · you' : '')));
+            if (host && p.bot) { const x = el('button', 'uno-x', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Remove computer'); x.addEventListener('click', () => { g.remove(p.id); hostBroadcast(true); }); row.appendChild(x); }
+            box.appendChild(row);
+        });
+        const btns = $('unoRoomBtns'); btns.replaceChildren();
+        const add = (label, cls, fn, disabled) => { const b = el('button', cls, label); b.type = 'button'; b.disabled = !!disabled; b.addEventListener('click', fn); btns.appendChild(b); };
+        add('Copy invite link', 'btn', () => { navigator.clipboard && navigator.clipboard.writeText(link).catch(() => {}); });
+        if (host) {
+            add('Add computer', 'btn', () => {
+                const used = new Set(g.players.map((p) => p.name));
+                const name = BOT_NAMES.find((n) => !used.has(n)) || 'Bot';
+                addPlayer(newId(), { name }, true); g.players[g.players.length - 1].avatar = { type: 'emoji', emoji: '🤖', color: '#64748B' };
+                hostBroadcast(true);
+            }, list.length >= max);
+            add('Start game', 'btn-proceed', () => { g.deal(); hostBroadcast(true); }, list.length < 2);
+        } else btns.appendChild(el('div', 'uno-msg', 'Waiting for the host to start…'));
+        const leave = el('button', 'btn', 'Leave'); leave.type = 'button'; leave.addEventListener('click', () => { reset(); showScreen('home'); }); btns.appendChild(leave);
+    }
+
+    window.UNO = { open, close };
+    document.addEventListener('DOMContentLoaded', () => {});
+    const btn = $('unoGameBtn');
+    if (btn) btn.addEventListener('click', () => { B().sound('click'); open(); });
+    const code = new URLSearchParams(location.search).get('uno');
+    if (code) open(code.toUpperCase());
+})();

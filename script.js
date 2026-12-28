@@ -2758,4 +2758,14 @@
         welcomeMessage.textContent = 'Need a quick break from work? Play tic tac toe and challenge a friend!';
     }
     welcomeSheet.classList.remove('hidden');
+    // Used by uno.js
+    window.TTT_BRIDGE = {
+        getProfile: () => profile,
+        sanitizeProfile,
+        renderAvatar,
+        sound: playSoundEffect,
+        confetti: launchConfetti,
+        makeCode: makeRoomCode,
+        refresh: updateUI,
+    };
 })();

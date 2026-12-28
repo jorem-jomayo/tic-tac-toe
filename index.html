@@ -93,6 +93,16 @@
                     </div>
                 </div>
 
+                <div class="option-row" id="winLimitRow">
+                    <span class="option-label">Win limit</span>
+                    <div class="segmented" role="group" aria-label="Win limit">
+                        <button class="seg-btn win-limit-btn active" type="button" data-wins="0" aria-pressed="true">Off</button>
+                        <button class="seg-btn win-limit-btn" type="button" data-wins="3" aria-pressed="false">First to 3</button>
+                        <button class="seg-btn win-limit-btn" type="button" data-wins="5" aria-pressed="false">5</button>
+                        <button class="seg-btn win-limit-btn" type="button" data-wins="10" aria-pressed="false">10</button>
+                    </div>
+                </div>
+
                 <div class="rules" id="rulesCard">
                     <div class="rules-text">
                         <div class="rules-title">How to win</div>
@@ -216,6 +226,15 @@
             <p id="appNoticeMessage"></p>
             <button id="dismissAppNotice" class="btn btn-primary" type="button">OK</button>
             <button id="leaveRoomBtn" class="btn btn-danger hidden" type="button">Leave room</button>
+        </div>
+    </div>
+
+    <div id="ngNotice" class="app-notice-backdrop hidden" role="alertdialog" aria-modal="true" aria-labelledby="ngTitle" aria-describedby="ngMessage">
+        <div class="app-notice">
+            <h2 id="ngTitle">New game?</h2>
+            <p id="ngMessage"></p>
+            <button id="ngAccept" class="btn btn-primary" type="button">Accept</button>
+            <button id="ngDecline" class="btn" type="button">Decline</button>
         </div>
     </div>
 

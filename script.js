@@ -94,6 +94,7 @@
         opponent: 'human',      // offline only: 'human' | 'ai'
         difficulty: 'normal',   // 'easy' | 'normal' | 'hard'
         timedMode: false,
+        winLimit: 0,
         turnTimeLimit: TURN_TIME_OPTIONS[0],
         timeoutLoser: null,
         almostMissedBy: null,
@@ -225,6 +226,12 @@
     const rulesCard = $('rulesCard');
     const rulesDemo = $('rulesDemo');
     const sizeBtns = document.querySelectorAll('.size-btn');
+    const winLimitRow = $('winLimitRow');
+    const winLimitBtns = document.querySelectorAll('.win-limit-btn');
+    const WIN_LIMIT_OPTIONS = [0, 3, 5, 10];
+    const ngNotice = $('ngNotice');
+    const ngMessage = $('ngMessage');
+    let ngPending = false;   // I asked for a new game and am waiting for the other player
     const oppBtns = document.querySelectorAll('.opp-btn');
     const diffBtns = document.querySelectorAll('.diff-btn');
 
@@ -1609,6 +1616,15 @@
         card.classList.toggle('winner', state.gameOver && state.winner === mark);
     }
 
+    // Tic tac toe match: the first player to reach the win limit wins the whole match.
+    function matchWinner() {
+        const n = state.winLimit;
+        if (state.game !== 'ttt' || !n) return null;
+        if (state.scores.X >= n) return 'X';
+        if (state.scores.O >= n) return 'O';
+        return null;
+    }
+
     function updateUI() {
         const isChess = state.game === 'chess';
         const appName = gameArea.classList.contains('hidden')
@@ -1649,7 +1665,11 @@
                 turnText.textContent = isChess
                     ? `${chessSide(state.winner) === 'w' ? 'white' : 'black'} wins! 🎉`
                     : ` · ${nameOf(state.winner)} wins! 🎉`;
-                const winnerMessage = isMe(state.winner) ? 'You win!' : `${nameOf(state.winner)} wins the game!`;
+                const isMatchWin = !isChess && matchWinner() === state.winner;
+                if (isMatchWin) turnText.textContent = ` · ${nameOf(state.winner)} wins the match! 🏆`;
+                const winnerMessage = isMatchWin
+                    ? (isMe(state.winner) ? `You won the match! 🏆 (first to ${state.winLimit})` : `${nameOf(state.winner)} wins the match! 🏆`)
+                    : (isMe(state.winner) ? 'You win!' : `${nameOf(state.winner)} wins the game!`);
                 statusEl.textContent = state.timeoutLoser
                     ? `${nameOf(state.timeoutLoser)} ran out of time. ${winnerMessage}`
                     : winnerMessage;
@@ -1672,6 +1692,8 @@
             } else if (isAI()) statusEl.textContent = 'Your move.';
             else statusEl.textContent = `${nameOf(state.currentPlayer)}, make your move.`;
         }
+        if (!state.gameOver && !isChess && state.winLimit) statusEl.textContent += ` · first to ${state.winLimit}`;
+        resetBtn.textContent = ngPending ? 'Waiting… (cancel)' : (matchWinner() ? 'New match' : 'New Game');
         renderGameHints();
         renderTurnTimer();
         renderBoard();
@@ -1832,6 +1854,7 @@
             lastMove: state.lastMove,
             scores: state.scores,
             timedMode: state.timedMode,
+            winLimit: state.winLimit,
             turnTimeLimit: state.turnTimeLimit,
             timeoutLoser: state.timeoutLoser,
             almostMissedBy: state.almostMissedBy,
@@ -1884,6 +1907,7 @@
         state.game = data.game === 'chess' ? 'chess' : 'ttt';
         state.size = data.size;
         if (typeof data.timedMode === 'boolean') setTimedMode(data.timedMode);
+        if (WIN_LIMIT_OPTIONS.includes(data.winLimit)) setWinLimit(data.winLimit);
         if (TURN_TIME_OPTIONS.includes(data.turnTimeLimit)) {
             setTurnTimeLimit(data.turnTimeLimit);
         }
@@ -2007,18 +2031,74 @@
         applyMove(index);
     }
 
+    // ---------- New game needs both players to agree (online) ----------
+    function sendNg(type) {
+        try { if (state.conn && state.conn.open) state.conn.send({ type }); } catch (e) { /* ignore */ }
+    }
+
+    function clearNgState() {
+        ngPending = false;
+        ngNotice.classList.add('hidden');
+    }
+
+    function requestNewGame() {
+        if (state.opponentLeft) return;
+        if (state.mode !== 'online' || !state.conn || !state.conn.open) { newGame(true); return; }
+        if (ngPending) { ngPending = false; sendNg('ng-cancel'); updateUI(); return; }
+        ngPending = true;
+        sendNg('ng-ask');
+        updateUI();
+    }
+
+    function answerNewGame(accept) {
+        ngNotice.classList.add('hidden');
+        if (state.opponentLeft) return;
+        if (!accept) { sendNg('ng-no'); return; }
+        if (state.isHost) newGame(true); else sendNg('ng-yes');
+    }
+
+    function handleNgMessage(type) {
+        if (state.opponentLeft) return;
+        const name = state.opp ? state.opp.name : 'Opponent';
+        if (type === 'ng-ask') {
+            if (ngPending) {            // both asked at the same time: that is an agreement
+                ngPending = false;
+                if (state.isHost) newGame(true); else sendNg('ng-yes');
+                return;
+            }
+            ngMessage.textContent = `${name} wants to start a new game. Do you agree?`;
+            ngNotice.classList.remove('hidden');
+            $('ngAccept').focus();
+        } else if (type === 'ng-yes') {
+            if (ngPending && state.isHost) newGame(true);
+        } else if (type === 'ng-no') {
+            if (!ngPending) return;
+            ngPending = false;
+            updateUI();
+            appNoticeTitle.textContent = 'New game declined';
+            appNoticeMessage.textContent = `${name} does not want a new game yet.`;
+            dismissAppNotice.textContent = 'OK';
+            leaveRoomBtn.classList.add('hidden');
+            appNotice.classList.remove('hidden');
+        } else if (type === 'ng-cancel') {
+            ngNotice.classList.add('hidden');
+        }
+    }
+
     function newGame(broadcast = true) {
         if (state.opponentLeft) return;
+        clearNgState();
         if (state.mode === 'online' && !state.isHost) {
             if (broadcast && state.conn && state.conn.open) state.conn.send({ type: 'rematch' });
             return;
         }
         // Alternate who opens the next tic tac toe round so X does not always get the first move.
         if (state.game === 'ttt' && state.gameOver) state.starter = state.starter === 'X' ? 'O' : 'X';
+        if (matchWinner()) state.scores = { X: 0, O: 0, draw: 0 };   // a finished match starts over from 0
         resetRound();
         updateUI();
         if (broadcast && state.mode === 'online' && state.conn && state.conn.open) {
-            state.conn.send({ type: 'reset', size: state.size, starter: state.starter });
+            state.conn.send({ type: 'reset', size: state.size, starter: state.starter, scores: state.scores });
         }
         if (state.game === 'chess') {
             if (isAI() && state.currentPlayer === 'O') scheduleChessAi();
@@ -2068,11 +2148,13 @@
             setOptionRowVisible(sizeRow, false);
             setOptionRowVisible(timerDurationRow, false);
             setOptionRowVisible(timerModeRow, false);
+            setOptionRowVisible(winLimitRow, false);
         } else {
             if (state.size === 8) state.size = state.previousBoardSize || 3;
             setOptionRowVisible(sizeRow, true);
             setOptionRowVisible(timerDurationRow, state.timedMode);
             setOptionRowVisible(timerModeRow, true);
+            setOptionRowVisible(winLimitRow, true);
             setOptionRowVisible(opponentRow, state.mode === 'offline');
             setOptionRowVisible(difficultyRow, state.mode === 'offline' && state.opponent === 'ai');
         }
@@ -2137,6 +2219,16 @@
         setOptionRowVisible(timerDurationRow, enabled && state.game === 'ttt');
     }
 
+    function setWinLimit(n) {
+        if (!WIN_LIMIT_OPTIONS.includes(n)) return;
+        state.winLimit = n;
+        winLimitBtns.forEach((b) => {
+            const on = parseInt(b.dataset.wins, 10) === n;
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-pressed', String(on));
+        });
+    }
+
     function setTurnTimeLimit(seconds) {
         if (!TURN_TIME_OPTIONS.includes(seconds)) return;
         state.turnTimeLimit = seconds;
@@ -2158,6 +2250,7 @@
             setOptionRowVisible(sizeRow, false);
             setOptionRowVisible(timerDurationRow, false);
             setOptionRowVisible(timerModeRow, false);
+            setOptionRowVisible(winLimitRow, false);
         }
     }
 
@@ -2169,6 +2262,7 @@
             else if (row === difficultyRow) setOptionRowVisible(row, state.mode === 'offline' && state.opponent === 'ai');
             else if (row === sizeRow) setOptionRowVisible(row, state.game === 'ttt');
             else if (row === timerModeRow) setOptionRowVisible(row, state.game === 'ttt');
+            else if (row === winLimitRow) setOptionRowVisible(row, state.game === 'ttt');
             else if (row === timerDurationRow) setOptionRowVisible(row, state.game === 'ttt' && state.timedMode);
             else setOptionRowVisible(row, true);
         });
@@ -2202,6 +2296,7 @@
     }
 
     function goBackToLobby(message, title) {
+        clearNgState();
         if (message && state.mode === 'online') playSoundEffect('opponentLeft');
         disconnectOnline(true);
         state.opponentLeft = false;
@@ -2233,6 +2328,7 @@
         if (gameArea.classList.contains('hidden')) { goBackToLobby(message, title); return; }
         state.opponentLeft = true;
         state.connected = false;
+        clearNgState();
         clearTurnTimer();
         clearDrawRestartTimer();
         playSoundEffect('opponentLeft');
@@ -2367,6 +2463,7 @@
         conn.on('open', () => {
             if (conn !== state.conn) return;
             state.connected = true;
+            clearNgState();
             sendProfile(conn);
             lobby.classList.add('hidden');
             gameArea.classList.remove('hidden');
@@ -2391,6 +2488,8 @@
                 if (typeof data.text === 'string') addChatMessage(data.text, false, state.opp ? state.opp.name : 'Opponent');
             } else if (data.type === 'move') {
                 handleGuestMove(data);
+            } else if (typeof data.type === 'string' && data.type.startsWith('ng-')) {
+                handleNgMessage(data.type);
             } else if (data.type === 'rematch') {
                 if (state.isHost) newGame(true);
             } else if (data.type === 'state' || data.type === 'sync' || data.type === 'timeout') {
@@ -2399,6 +2498,9 @@
                 if (state.isHost) return;
                 if (state.game === 'ttt' && VALID_SIZES.includes(data.size)) state.size = data.size;
                 state.starter = data.starter === 'O' ? 'O' : 'X';
+                const sc = data.scores;
+                if (sc && Number.isInteger(sc.X) && Number.isInteger(sc.O) && Number.isInteger(sc.draw)) state.scores = { X: sc.X, O: sc.O, draw: sc.draw };
+                clearNgState();
                 resetRound();
                 updateUI();
             } else if (data.type === 'disconnect') {
@@ -2523,7 +2625,10 @@
         if (row < 0 || row >= size || col < 0 || col >= size) return;
         boardEl.children[row * size + col].focus();
     });
-    resetBtn.addEventListener('click', () => newGame(true));
+    resetBtn.addEventListener('click', requestNewGame);
+    $('ngAccept').addEventListener('click', () => answerNewGame(true));
+    $('ngDecline').addEventListener('click', () => answerNewGame(false));
+    winLimitBtns.forEach((b) => b.addEventListener('click', () => setWinLimit(parseInt(b.dataset.wins, 10))));
     backBtn.addEventListener('click', () => goBackToLobby());
     dismissAppNotice.addEventListener('click', () => appNotice.classList.add('hidden'));
     leaveRoomBtn.addEventListener('click', () => goBackToLobby());

@@ -25,6 +25,10 @@ Board sizes: **3×3** (3 in a row), **5×5** (4 in a row), or **7×7** (5 in a r
 
 A round is a draw as soon as no line can still be completed (every possible line already has both X and O), even if empty squares remain.
 
+**Win limit:** before starting, choose **Off**, **First to 3**, **5** or **10**. The first player to reach that many round wins ends the match, and **New match** starts again from 0-0. In an online game the host chooses it.
+
+**New game (online):** when either player presses **New Game**, the other player sees **Accept / Decline**. The board and scores reset only if they accept. Pressing the button again cancels your request.
+
 ## Chess
 
 In the lobby, select **Chess** to play on an 8×8 board. It can be played offline against another player or the computer (**Easy**, **Normal**, or **Hard**: higher levels search more moves), and it can also be played online. Choose a piece, then choose a legal square to move it. The game is a draw by stalemate, insufficient material, threefold repetition, or the 50-move rule.

@@ -23,6 +23,8 @@ In LAN mode the host PC acts as the relay. Messages are not encrypted over plain
 
 Board sizes: **3×3** (3 in a row), **5×5** (4 in a row), or **7×7** (5 in a row). You can play a friend on the same device, the computer, or online.
 
+A round is a draw as soon as no line can still be completed (every possible line already has both X and O), even if empty squares remain.
+
 ## Chess
 
 In the lobby, select **Chess** to play on an 8×8 board. It can be played offline against another player or the computer (**Easy**, **Normal**, or **Hard**: higher levels search more moves), and it can also be played online. Choose a piece, then choose a legal square to move it. The game is a draw by stalemate, insufficient material, threefold repetition, or the 50-move rule.
@@ -41,8 +43,8 @@ In the lobby, select **Chess** to play on an 8×8 board. It can be played offlin
 2. If you do not have the link, enter the 8-character **room code** (for example, `K7M2PQ4X`) in **Join**.
 
 You are **X** and the opponent is **O**. Your profile picture and name are visible to each other while playing.
-A draw automatically starts a new round after a short delay.
-If the opponent leaves or the connection drops, you return to the online lobby and see an alert.
+A draw adds to the **Draws** count on the scoreboard. In Tic Tac Toe, a new round then starts automatically after a short delay.
+If the opponent leaves or the connection drops during a game, you can choose **Stay** to keep the final board and scores on screen (for example, to take a screenshot) or **Leave room** to return to the lobby. After choosing **Stay**, press **Quit** when you are done.
 
 You can choose **Timed** before starting and select **15, 30, or 60 seconds** per turn. When time expires, the opponent wins the round. In an online game, everyone uses the timer mode and duration selected by the host.
 

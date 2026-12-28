@@ -1,6 +1,6 @@
 # Tic Tac Toe
 
-A game that can be played **solo/offline** or **online** against another player. No server is required. Moves are sent directly between two browsers.
+A game that can be played **solo/offline** or **online** against another player. Includes Tic Tac Toe and Chess. No game server of your own is needed for online play: messages pass through public MQTT relays.
 
 ## Choose how you want to play
 
@@ -12,12 +12,16 @@ A game that can be played **solo/offline** or **online** against another player.
 
 ## LAN play (same Wi-Fi/router, no internet needed)
 
-1. On the host PC, open this folder in a terminal and run `npm install` (once, needs internet).
+1. On the host PC, open this folder in a terminal and run `npm.cmd install` (once, needs internet).
 2. Run `node serve.js`. If Windows Firewall asks, allow Node.js on private networks (ports 8080 and 8081).
 3. On **both** devices, open the `http://192.168.x.x:8080` address shown (not `localhost`).
 4. One player: **Online → Start → Host Game**. The other: open the invite link or enter the room code.
 
-Voice chat does not work over plain `http://` LAN addresses because browsers block the microphone there.
+In LAN mode the host PC acts as the relay. Messages are not encrypted over plain `http://`.
+
+## Tic Tac Toe
+
+Board sizes: **3×3** (3 in a row), **5×5** (4 in a row), or **7×7** (5 in a row). You can play a friend on the same device, the computer, or online.
 
 ## Chess
 
@@ -34,7 +38,7 @@ In the lobby, select **Chess** to play on an 8×8 board. It can be played offlin
 
 **Opponent:**
 1. Open the invite link and press **OK**. New players set up a profile and press **Save** before joining.
-2. If you do not have the link, enter the 5-character **room code** (for example, `K7M2P`) in **Join**.
+2. If you do not have the link, enter the 8-character **room code** (for example, `K7M2PQ4X`) in **Join**.
 
 You are **X** and the opponent is **O**. Your profile picture and name are visible to each other while playing.
 A draw automatically starts a new round after a short delay.
@@ -42,13 +46,13 @@ If the opponent leaves or the connection drops, you return to the online lobby a
 
 You can choose **Timed** before starting and select **15, 30, or 60 seconds** per turn. When time expires, the opponent wins the round. In an online game, everyone uses the timer mode and duration selected by the host.
 
-The game includes sound effects for button presses and moves, plus distinct sounds for wins, losses, draws, and opponent disconnects. Press 🔊 in the upper-right corner to mute sounds; the browser remembers this setting.
+The game includes sound effects for button presses and moves, plus distinct sounds for wins, losses, draws, and opponent disconnects. Press ⚙ in the upper-right corner to turn sound off or change the theme (System, Light, Dark); the browser remembers both.
 
 In Tic Tac Toe, each new round alternates who starts (it is not always X). In an online game, the host decides and validates every move, so an opponent cannot cheat by sending a fake board or illegal move.
 
 You can also use the keyboard: press Tab to reach the board, use the arrow keys to move between squares, and press Enter or Space to select.
 
-**Voice chat** is available in the left panel during an online game. Press **Start voice** and allow microphone access. The opponent must accept the call if they have not started voice chat themselves. You can mute the microphone or choose **Leave voice** at any time.
+**Game chat** is available during an online game. Messages are limited to 300 characters. Do not send sensitive information: online messages pass through public relays, and they are encrypted only with a key made from the room code.
 
 While the page is open, the game periodically checks for updates. When an update is available, it shows **Refresh** or **Later**. The page does not reload automatically, so the current match is not interrupted.
 
@@ -85,7 +89,7 @@ No server needs to run on your PC.
 ### Easier: use the website with no Git
 1. Go to https://github.com/new, enter a repository name such as `tictactoe`, select **Public**, then select **Create repository**.
 2. Select **uploading an existing file** and upload:
-   `index.html`, `style.css`, `script.js`, `config.js`, `favicon.svg`, `AlmostAlmost-4x.gif`, `GIGACHAD-4x.gif`, `NOOOO-4x.gif`, and `gg-4x.gif`.
+   `index.html`, `style.css`, `script.js`, `relay.js`, `config.js`, `favicon.svg`, `AlmostAlmost-4x.gif`, `GIGACHAD-4x.gif`, `NOOOO-4x.gif`, and `gg-4x.gif`.
 3. Select **Commit changes**.
 4. Go to **Settings → Pages**. Under **Source**, select **Deploy from a branch**, branch **main**, folder **/ (root)**, then **Save**.
 5. Wait about 1 minute. The link will appear as `https://<username>.github.io/<repo>/`.
@@ -93,7 +97,7 @@ No server needs to run on your PC.
 ### Using Git
 ```bash
 git init
-git add index.html style.css script.js config.js favicon.svg AlmostAlmost-4x.gif GIGACHAD-4x.gif NOOOO-4x.gif gg-4x.gif
+git add index.html style.css script.js relay.js config.js favicon.svg AlmostAlmost-4x.gif GIGACHAD-4x.gif NOOOO-4x.gif gg-4x.gif
 git commit -m "tic tac toe"
 git branch -M main
 git remote add origin https://github.com/<username>/<repo>.git
@@ -134,8 +138,8 @@ If the badge is yellow, open the game through a Dev Tunnel or GitHub Pages link 
 | No one can open my invite link | Check the badge. If it is yellow, use a forwarded or GitHub Pages link. |
 | The opponent cannot open the forwarded link | Make sure the forwarded port is **Public** and that VS Code and the server terminal remain open. |
 | "Room not found" | The code is incorrect or the host closed the game. Start **Host Game** again. |
-| "Could not connect" after 15 seconds | The network may block the direct connection. Try a phone hotspot or add a **TURN server** in `config.js`. |
-| "Cannot reach the matchmaking server" | There is no internet connection, or the firewall is blocking `0.peerjs.com`. |
+| "Could not connect" after 15 seconds | The host may be offline, or the network blocks the relays (ports 8084 and 8884). Try a phone hotspot. |
+| "Cannot reach the matchmaking server" | There is no internet connection, or the firewall is blocking `broker.emqx.io` and `broker.hivemq.com`. |
 | Nothing changes after changing the code | Refresh the page with **Ctrl+Shift+R**. |
 | Profile picture upload does not work | Use JPG or PNG. Some browsers cannot read HEIC files. |
 
@@ -146,8 +150,10 @@ If the badge is yellow, open the game through a Dev Tunnel or GitHub Pages link 
 | File | Purpose |
 |---|---|
 | `index.html`, `style.css`, `script.js` | The game |
-| `config.js` | Connection settings for online play (STUN/TURN) |
-| `serve.js` | Small server for VS Code Port Forwarding |
+| `relay.js` | Online play through MQTT relays |
+| `config.js` | Connection settings; set `brokers` in `window.TTT_CONFIG` to use other relays |
+| `serve.js` | Small server for VS Code Port Forwarding and LAN play |
+| `package.json`, `package-lock.json` | Packages needed for LAN play |
 | `favicon.svg` | Icon shown in the browser tab |
 | `AlmostAlmost-4x.gif`, `GIGACHAD-4x.gif`, `NOOOO-4x.gif`, `gg-4x.gif` | Reaction GIFs for near-wins, results, and good-game reactions |
 | `README.md` | This guide |

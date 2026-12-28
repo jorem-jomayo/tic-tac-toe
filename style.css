@@ -1056,3 +1056,9 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
         margin-left: auto;
     }
 }
+
+/* Keep the chat input clear of the GG button in the lower-left corner. */
+@media (min-width: 900px) {
+    .chat-shell .chat-messages { flex: none; height: max(120px, calc(100vh - 420px)); min-height: 0; }
+    .chat-shell, .chat-shell .chat-panel { min-height: 0; height: auto; }
+}

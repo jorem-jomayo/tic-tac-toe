@@ -7,7 +7,7 @@
     <meta name="theme-color" content="#111827" />
     <title>games</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-    <script src="https://unpkg.com/peerjs@1.5.1/dist/peerjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -141,26 +141,6 @@
                         <input id="chatInput" type="text" maxlength="300" placeholder="message" aria-label="chat message" />
                         <button class="chat-send" type="submit">send</button>
                     </form>
-                </div>
-                <div class="voice-controls">
-                    <div class="voice-heading">voice chat</div>
-                    <div class="voice-actions">
-                        <button class="voice-btn voice-primary" id="voiceStartBtn" type="button">start voice</button>
-                        <button class="voice-btn voice-primary hidden" id="voiceAcceptBtn" type="button">accept call</button>
-                        <button class="voice-btn hidden" id="voiceMuteBtn" type="button">mute mic</button>
-                        <button class="voice-btn voice-end hidden" id="voiceEndBtn" type="button">leave voice</button>
-                    </div>
-                    <div class="voice-status-row">
-                        <div class="voice-status" id="voiceStatus" data-state="off" role="status" aria-live="polite">
-                            <i aria-hidden="true"></i>
-                            <span id="voiceStatusText">voice is off</span>
-                        </div>
-                        <div class="voice-badge hidden" id="voiceBadge" data-state="off" role="status" aria-live="polite">
-                            <i aria-hidden="true"></i>
-                            <span id="voiceBadgeText">opponent mic off</span>
-                        </div>
-                    </div>
-                    <audio id="remoteAudio" class="remote-audio" autoplay playsinline aria-label="opponent audio"></audio>
                 </div>
             </aside>
             <section id="gameArea" class="game-area hidden">
@@ -318,6 +298,7 @@
     </div>
 
     <script src="config.js"></script>
+    <script src="relay.js"></script>
     <script src="script.js"></script>
 </body>
 </html>

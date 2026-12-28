@@ -10,23 +10,24 @@ const PORT = parseInt(process.env.PORT || process.argv[2] || '8080', 10);
 const ROOT = __dirname;
 const PEER_PORT = PORT + 1;
 
-// LAN mode: after `npm install`, matchmaking and the PeerJS library come from this PC (no internet needed).
+// LAN mode: after `npm install`, this PC is the relay and serves the MQTT library (no internet needed on http).
 let lan = null;
 try {
     lan = {
-        PeerServer: require('peer').PeerServer,
-        client: path.join(path.dirname(require.resolve('peerjs/package.json')), 'dist', 'peerjs.min.js'),
+        Aedes: require('aedes'),
+        ws: require('ws'),
+        client: path.join(path.dirname(require.resolve('mqtt/package.json')), 'dist', 'mqtt.min.js'),
     };
-} catch (e) { /* not installed: the game uses the public PeerJS server */ }
+} catch (e) { /* not installed: the game uses the public relays */ }
 
-// Changes files only as they are sent, so the copies on disk still work on GitHub Pages.
+// Changes files only as they are sent, so the copies on disk still work elsewhere.
 function adapt(urlPath, data) {
     if (!lan) return data;
     if (urlPath === '/index.html') {
-        return data.toString().replace('https://unpkg.com/peerjs@1.5.1/dist/peerjs.min.js', 'peerjs.min.js');
+        return data.toString().replace('https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js', 'mqtt.min.js');
     }
     if (urlPath === '/config.js') {
-        return data + `\nif (location.protocol === 'http:') window.TTT_CONFIG.peer = { host: location.hostname, port: ${PEER_PORT}, path: '/ttt', secure: false };\n`;
+        return data + `\nif (location.protocol === 'http:') Object.assign(window.TTT_CONFIG, { brokers: ['ws://' + location.hostname + ':${PEER_PORT}'], plain: true });\n`;
     }
     return data;
 }
@@ -65,7 +66,7 @@ const server = http.createServer((req, res) => {
     const type = TYPES[path.extname(urlPath).toLowerCase()];
     if (!type || urlPath.split('/').some((segment) => segment.startsWith('.'))) return send(res, 404, 'Not found');
 
-    const file = lan && urlPath === '/peerjs.min.js' ? lan.client : path.resolve(ROOT, '.' + urlPath);
+    const file = lan && urlPath === '/mqtt.min.js' ? lan.client : path.resolve(ROOT, '.' + urlPath);
     if (!file.startsWith(ROOT + path.sep)) return send(res, 403, 'Forbidden');   // no path traversal
 
     fs.readFile(file, (err, data) => {
@@ -94,7 +95,9 @@ server.listen(PORT, '0.0.0.0', () => {
         console.log('For LAN play, run "npm install" once, then start this again.');
         return;
     }
-    lan.PeerServer({ host: '0.0.0.0', port: PEER_PORT, path: '/ttt' });
+    const relay = lan.Aedes();
+    new lan.ws.WebSocketServer({ host: '0.0.0.0', port: PEER_PORT })
+        .on('connection', (socket) => relay.handle(lan.ws.createWebSocketStream(socket).on('error', () => {})));
     console.log('tic tac toe LAN mode. Open one of these on BOTH devices:');
     Object.values(os.networkInterfaces()).flat()
         .filter((n) => n.family === 'IPv4' && !n.internal)

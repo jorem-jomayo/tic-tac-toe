@@ -137,6 +137,11 @@
 
     // ---------- DOM ----------
     const $ = (id) => document.getElementById(id);
+    const chatShell = $('chatShell');
+    const chatPanel = $('chatPanel');
+    const chatMessages = $('chatMessages');
+    const chatForm = $('chatForm');
+    const chatInput = $('chatInput');
     const boardEl = $('board');
     const chessCaptures = $('chessCaptures');
     const whiteCaptured = $('whiteCaptured');
@@ -190,20 +195,6 @@
     const cancelProfileBtn = $('cancelProfileBtn'), saveProfileBtn = $('saveProfileBtn');
     const resetBtn = $('resetBtn');
     const backBtn = $('backBtn');
-    const chatShell = $('chatShell');
-    const chatPanel = $('chatPanel');
-    const chatMessages = $('chatMessages');
-    const chatForm = $('chatForm');
-    const chatInput = $('chatInput');
-    const voiceStartBtn = $('voiceStartBtn');
-    const voiceAcceptBtn = $('voiceAcceptBtn');
-    const voiceMuteBtn = $('voiceMuteBtn');
-    const voiceEndBtn = $('voiceEndBtn');
-    const voiceStatus = $('voiceStatus');
-    const voiceStatusText = $('voiceStatusText');
-    const voiceBadge = $('voiceBadge');
-    const voiceBadgeText = $('voiceBadgeText');
-    const remoteAudio = $('remoteAudio');
     const lobby = $('lobby');
     const gameArea = $('gameArea');
     const contentEl = document.querySelector('.content');
@@ -716,238 +707,21 @@
         try { if (conn && conn.open) conn.send({ type: 'profile', profile }); } catch (e) { /* ignore */ }
     }
 
-    function renderChat() {
-        chatMessages.replaceChildren();
-        for (const message of state.chatMessages) {
-            const row = document.createElement('div');
-            row.className = `chat-message${message.mine ? ' mine' : ''}`;
 
-            const name = document.createElement('span');
-            name.className = 'chat-name';
-            name.textContent = message.name;
 
-            const bubble = document.createElement('div');
-            bubble.className = 'chat-bubble';
-            bubble.textContent = message.text;
 
-            row.append(name, bubble);
-            chatMessages.appendChild(row);
-        }
-        chatMessages.scrollTop = chatMessages.scrollHeight;
 
-    }
 
-    function addChatMessage(text, mine, name) {
-        const cleanText = String(text || '').trim().slice(0, 300);
-        if (!cleanText) return;
-        state.chatMessages.push({ text: cleanText, mine: Boolean(mine), name: name || (mine ? profile.name : 'Opponent') });
-        if (state.chatMessages.length > 50) state.chatMessages.shift();
-        renderChat();
-    }
 
-    function sendChatMessage() {
-        const text = chatInput.value.trim();
-        if (!text) return;
-        if (state.mode !== 'online' || !state.conn || !state.conn.open) return;
-        try {
-            state.conn.send({ type: 'chat', text: text.slice(0, 300) });
-            addChatMessage(text, true, profile.name);
-            chatInput.value = '';
-            chatInput.focus();
-        } catch (e) {
-            console.error('Could not send chat message:', e);
-        }
-    }
 
-    function updateVoiceUI(message) {
-        const hasStream = Boolean(state.localAudioStream);
-        const hasCall = Boolean(state.voiceCall);
-        const hasIncomingCall = Boolean(state.pendingVoiceCall);
-        voiceStartBtn.classList.toggle('hidden', hasStream || hasIncomingCall);
-        voiceMuteBtn.classList.toggle('hidden', !hasStream);
-        voiceEndBtn.classList.toggle('hidden', !hasStream && !hasCall && !hasIncomingCall);
-        voiceAcceptBtn.classList.toggle('hidden', !hasIncomingCall || hasStream);
-        voiceMuteBtn.textContent = hasStream && state.localAudioStream.getAudioTracks().some((track) => track.enabled)
-            ? 'mute mic'
-            : 'unmute mic';
-        voiceStatus.dataset.state = remoteVoiceConnected
-            ? 'connected'
-            : hasIncomingCall && !hasStream ? 'incoming' : hasCall || hasStream ? 'connecting' : 'off';
-        if (message) voiceStatusText.textContent = message;
-    }
 
-    function getLocalMicStatus() {
-        if (!state.localAudioStream) return 'off';
-        return state.localAudioStream.getAudioTracks().some((track) => track.enabled) ? 'on' : 'muted';
-    }
 
-    function updateOpponentMicBadge() {
-        const status = state.opponentMicStatus;
-        voiceBadge.dataset.state = status;
-        voiceBadgeText.textContent = `opponent mic ${status}`;
-        voiceBadge.classList.toggle('hidden', state.mode !== 'online' || !state.connected);
-    }
 
-    function sendVoiceStatus() {
-        if (!state.conn || !state.conn.open) return;
-        try {
-            state.conn.send({ type: 'voice-status', microphone: getLocalMicStatus() });
-        } catch (error) {
-            console.warn('Could not send microphone status:', error);
-        }
-    }
 
-    async function requestMicrophone() {
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            throw new Error('Microphone access needs a supported browser and a secure HTTPS connection.');
-        }
-        try {
-            return await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-        } catch (error) {
-            if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
-                throw new Error('Microphone permission was denied. Allow microphone access in your browser settings.');
-            }
-            if (error.name === 'NotFoundError' || error.name === 'DevicesNotFoundError') {
-                throw new Error('No microphone was found on this device.');
-            }
-            throw new Error(`Could not access microphone: ${error.message || error.name}`);
-        }
-    }
 
-    function stopLocalAudio() {
-        if (state.localAudioStream) {
-            state.localAudioStream.getTracks().forEach((track) => track.stop());
-        }
-        state.localAudioStream = null;
-        remoteVoiceConnected = false;
-        remoteAudio.srcObject = null;
-        sendVoiceStatus();
-    }
 
-    function attachVoiceCall(call) {
-        state.voiceCall = call;
-        state.pendingVoiceCall = null;
-        call.on('stream', (stream) => {
-            if (state.voiceCall !== call) return;
-            remoteAudio.srcObject = stream;
-            remoteVoiceConnected = true;
-            remoteAudio.play()
-                .then(() => updateVoiceUI('voice connected'))
-                .catch(() => updateVoiceUI('Voice connected. Check your browser sound settings if you cannot hear your opponent.'));
-        });
-        call.on('close', () => {
-            if (state.voiceCall !== call) return;
-            state.voiceCall = null;
-            stopLocalAudio();
-            updateVoiceUI('voice call ended');
-        });
-        call.on('error', (error) => {
-            console.error('Voice call error:', error);
-            if (state.voiceCall !== call) return;
-            state.voiceCall = null;
-            stopLocalAudio();
-            updateVoiceUI('Voice connection failed. Try starting voice chat again.');
-        });
-    }
 
-    async function startVoiceChat() {
-        if (!state.connected || !state.peer || !state.conn) return;
-        voiceStartBtn.disabled = true;
-        try {
-            state.localAudioStream = await requestMicrophone();
-            if (!state.connected || !state.peer || !state.conn) {
-                stopLocalAudio();
-                return;
-            }
-            sendVoiceStatus();
-            if (state.pendingVoiceCall) {
-                const call = state.pendingVoiceCall;
-                attachVoiceCall(call);
-                call.answer(state.localAudioStream);
-                updateVoiceUI('connecting voice…');
-            } else if (state.myPlayerMark === 'X') {
-                const call = state.peer.call(state.conn.peer, state.localAudioStream);
-                if (!call) throw new Error('Could not start the voice connection.');
-                attachVoiceCall(call);
-                updateVoiceUI('calling opponent…');
-            } else {
-                updateVoiceUI('microphone ready — waiting for X to start voice chat');
-            }
-        } catch (error) {
-            const call = state.voiceCall;
-            state.voiceCall = null;
-            if (call) call.close();
-            stopLocalAudio();
-            updateVoiceUI(error.message);
-        } finally {
-            voiceStartBtn.disabled = false;
-        }
-    }
-
-    function handleIncomingVoiceCall(call) {
-        if (!state.connected || !state.conn || call.peer !== state.conn.peer || state.voiceCall) {
-            call.close();
-            return;
-        }
-        if (state.pendingVoiceCall) state.pendingVoiceCall.close();
-        state.pendingVoiceCall = call;
-        call.on('close', () => {
-            if (state.pendingVoiceCall !== call) return;
-            state.pendingVoiceCall = null;
-            updateVoiceUI('incoming voice call ended');
-        });
-        call.on('error', (error) => {
-            console.error('Incoming voice call error:', error);
-            if (state.pendingVoiceCall !== call) return;
-            state.pendingVoiceCall = null;
-            updateVoiceUI('Voice connection failed. Try again.');
-        });
-        if (state.localAudioStream) {
-            attachVoiceCall(call);
-            call.answer(state.localAudioStream);
-            updateVoiceUI('connecting voice…');
-        } else {
-            updateVoiceUI('incoming voice call — accept to join');
-        }
-    }
-
-    async function acceptVoiceCall() {
-        const call = state.pendingVoiceCall;
-        if (!call) return;
-        voiceAcceptBtn.disabled = true;
-        try {
-            state.localAudioStream = await requestMicrophone();
-            if (state.pendingVoiceCall !== call) {
-                stopLocalAudio();
-                return;
-            }
-            sendVoiceStatus();
-            attachVoiceCall(call);
-            call.answer(state.localAudioStream);
-            updateVoiceUI('connecting voice…');
-        } catch (error) {
-            if (state.voiceCall) {
-                const activeCall = state.voiceCall;
-                state.voiceCall = null;
-                activeCall.close();
-            }
-            stopLocalAudio();
-            updateVoiceUI(error.message);
-        } finally {
-            voiceAcceptBtn.disabled = false;
-        }
-    }
-
-    function endVoiceChat(silent) {
-        const call = state.voiceCall || state.pendingVoiceCall;
-        state.voiceCall = null;
-        state.pendingVoiceCall = null;
-        stopLocalAudio();
-        if (call) call.close();
-        updateVoiceUI(silent ? 'voice is off' : 'voice chat ended');
-    }
-
-    const UPDATE_CHECK_FILES = ['index.html', 'script.js', 'style.css', 'config.js'];
+    const UPDATE_CHECK_FILES = ['index.html', 'script.js', 'relay.js', 'style.css', 'config.js'];
     let updateSnapshot = null;
     let lastDetectedSnapshot = null;
     let updateCheckInFlight = false;
@@ -1640,9 +1414,14 @@
             (isAI() && state.currentPlayer !== 'X');
         const legal = new Set(state.chessSelected !== null ? legalChessMoves(state.board, state.chessSelected) : []);
         const last = state.chessLastMove;
+        // Player 2 (black) sees the board turned around, with their own pieces at the bottom.
+        const flipped = state.mode === 'online' && state.myPlayerMark === 'O';
+        boardEl.classList.toggle('flipped', flipped);
 
         for (let i = 0; i < 64; i++) {
             const cell = boardEl.children[i];
+            cell.style.order = flipped ? 63 - i : i;
+            cell.dataset.row = Math.floor((flipped ? 63 - i : i) / 8);
             const piece = state.board[i];
             const capturable = Boolean(piece) && legal.has(i);
             cell.classList.toggle('selected-square', i === state.chessSelected);
@@ -1815,11 +1594,6 @@
             'game-layout',
             state.mode === 'online' && !gameArea.classList.contains('hidden'),
         );
-        updateOpponentMicBadge();
-        chatShell.classList.toggle(
-            'hidden',
-            state.mode !== 'online' || gameArea.classList.contains('hidden') || !state.connected,
-        );
         document.querySelector('.title').textContent = appName;
         document.title = appName;
         scoreXEl.textContent = state.scores.X;
@@ -1876,6 +1650,10 @@
         renderGameHints();
         renderTurnTimer();
         renderBoard();
+        chatShell.classList.toggle(
+            'hidden',
+            state.mode !== 'online' || gameArea.classList.contains('hidden') || !state.connected,
+        );
     }
 
     function renderCapturedPieces(element, pieces) {
@@ -2425,6 +2203,49 @@
         return OPPONENT_LEFT_TAUNTS[index];
     }
 
+    function renderChat() {
+        chatMessages.replaceChildren();
+        for (const message of state.chatMessages) {
+            const row = document.createElement('div');
+            row.className = `chat-message${message.mine ? ' mine' : ''}`;
+
+            const name = document.createElement('span');
+            name.className = 'chat-name';
+            name.textContent = message.name;
+
+            const bubble = document.createElement('div');
+            bubble.className = 'chat-bubble';
+            bubble.textContent = message.text;
+
+            row.append(name, bubble);
+            chatMessages.appendChild(row);
+        }
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+
+    }
+
+    function addChatMessage(text, mine, name) {
+        const cleanText = String(text || '').trim().slice(0, 300);
+        if (!cleanText) return;
+        state.chatMessages.push({ text: cleanText, mine: Boolean(mine), name: name || (mine ? profile.name : 'Opponent') });
+        if (state.chatMessages.length > 50) state.chatMessages.shift();
+        renderChat();
+    }
+
+    function sendChatMessage() {
+        const text = chatInput.value.trim();
+        if (!text) return;
+        if (state.mode !== 'online' || !state.conn || !state.conn.open) return;
+        try {
+            state.conn.send({ type: 'chat', text: text.slice(0, 300) });
+            addChatMessage(text, true, profile.name);
+            chatInput.value = '';
+            chatInput.focus();
+        } catch (e) {
+            console.error('Could not send chat message:', e);
+        }
+    }
+
     // ---------- PeerJS (online) ----------
     const ROOM_PREFIX = 'ttt-';
     const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -2437,7 +2258,7 @@
 
     function makeRoomCode() {
         let c = '';
-        for (let i = 0; i < 5; i++) c += ROOM_ALPHABET[Math.floor(Math.random() * ROOM_ALPHABET.length)];
+        for (let i = 0; i < 8; i++) c += ROOM_ALPHABET[Math.floor(Math.random() * ROOM_ALPHABET.length)];
         return c;
     }
     // Accepts a bare code ("K7M2P") or a full invite link (".../?room=K7M2P")
@@ -2458,7 +2279,6 @@
     function setupPeer(customId) {
         const iceServers = (window.TTT_CONFIG && window.TTT_CONFIG.iceServers) || DEFAULT_ICE;
         state.peer = new Peer(customId, { ...((window.TTT_CONFIG && window.TTT_CONFIG.peer) || {}), debug: 1, config: { iceServers } });
-        state.peer.on('call', handleIncomingVoiceCall);
         const peer = state.peer;
         // Lost the matchmaking server (Wi-Fi blip, phone switched apps): reconnect so the room code keeps working.
         peer.on('disconnected', () => {
@@ -2508,9 +2328,7 @@
             } else {
                 state.myPlayerMark = 'O';
             }
-            state.opponentMicStatus = 'off';
             updateUI();
-            sendVoiceStatus();
         });
 
         conn.on('data', (data) => {
@@ -2520,11 +2338,6 @@
                 updateUI();
             } else if (data.type === 'chat') {
                 if (typeof data.text === 'string') addChatMessage(data.text, false, state.opp ? state.opp.name : 'Opponent');
-            } else if (data.type === 'voice-status') {
-                if (data.microphone === 'on' || data.microphone === 'muted' || data.microphone === 'off') {
-                    state.opponentMicStatus = data.microphone;
-                    updateOpponentMicBadge();
-                }
             } else if (data.type === 'move') {
                 handleGuestMove(data);
             } else if (data.type === 'rematch') {
@@ -2586,7 +2399,7 @@
             // Keep a more specific error (such as "Room not found") if one is already showing.
             if (connectionStatus.textContent !== 'Connecting…') return;
             connectionStatus.textContent = peer.open
-                ? 'Could not connect. The network may be blocking peer-to-peer (see README → TURN).'
+                ? 'Could not connect. The host may be offline, or this network blocks the relay.'
                 : 'Cannot reach the matchmaking server. Check your internet or firewall.';
         }, 15000);
     }
@@ -2602,7 +2415,6 @@
     function disconnectOnline(silent) {
         const conn = state.conn;
         const peer = state.peer;
-        endVoiceChat(true);
         state.conn = null;   // detach first so close handlers ignore it
         state.peer = null;
         state.connected = false;
@@ -2639,6 +2451,10 @@
     proceedBtn.addEventListener('click', proceed);
     onlineBackBtn.addEventListener('click', () => { disconnectOnline(true); showLobbyMain(); });
 
+    chatForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        sendChatMessage();
+    });
     boardEl.addEventListener('click', handleBoardClick);
     boardEl.addEventListener('keydown', (e) => {
         const cell = e.target instanceof Element ? e.target.closest('.cell') : null;
@@ -2646,10 +2462,11 @@
         const size = state.game === 'chess' ? 8 : state.size;
         const index = parseInt(cell.dataset.index, 10);
         let row = Math.floor(index / size), col = index % size;
-        if (e.key === 'ArrowLeft') col--;
-        else if (e.key === 'ArrowRight') col++;
-        else if (e.key === 'ArrowUp') row--;
-        else if (e.key === 'ArrowDown') row++;
+        const step = boardEl.classList.contains('flipped') ? -1 : 1;
+        if (e.key === 'ArrowLeft') col -= step;
+        else if (e.key === 'ArrowRight') col += step;
+        else if (e.key === 'ArrowUp') row -= step;
+        else if (e.key === 'ArrowDown') row += step;
         else return;
         e.preventDefault();
         if (row < 0 || row >= size || col < 0 || col >= size) return;
@@ -2657,21 +2474,6 @@
     });
     resetBtn.addEventListener('click', () => newGame(true));
     backBtn.addEventListener('click', () => goBackToLobby());
-    chatForm.addEventListener('submit', (event) => {
-        event.preventDefault();
-        sendChatMessage();
-    });
-    voiceStartBtn.addEventListener('click', startVoiceChat);
-    voiceAcceptBtn.addEventListener('click', acceptVoiceCall);
-    voiceMuteBtn.addEventListener('click', () => {
-        if (!state.localAudioStream) return;
-        const tracks = state.localAudioStream.getAudioTracks();
-        const enable = tracks.some((track) => !track.enabled);
-        tracks.forEach((track) => { track.enabled = enable; });
-        sendVoiceStatus();
-        updateVoiceUI(enable ? 'microphone on' : 'microphone muted');
-    });
-    voiceEndBtn.addEventListener('click', () => endVoiceChat(false));
     dismissAppNotice.addEventListener('click', () => appNotice.classList.add('hidden'));
     refreshGameBtn.addEventListener('click', () => window.location.reload());
     laterUpdateBtn.addEventListener('click', () => updateNotice.classList.add('hidden'));

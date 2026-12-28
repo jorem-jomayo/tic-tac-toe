@@ -165,6 +165,7 @@
     const appNoticeTitle = $('appNoticeTitle');
     const appNoticeMessage = $('appNoticeMessage');
     const dismissAppNotice = $('dismissAppNotice');
+    const leaveRoomBtn = $('leaveRoomBtn');
     const updateNotice = $('updateNotice');
     const refreshGameBtn = $('refreshGameBtn');
     const laterUpdateBtn = $('laterUpdateBtn');
@@ -799,7 +800,7 @@
     }
 
     function renderTurnTimer() {
-        const active = state.timedMode && !state.gameOver && !gameArea.classList.contains('hidden');
+        const active = state.timedMode && !state.gameOver && !state.opponentLeft && !gameArea.classList.contains('hidden');
         turnTimerWrap.classList.toggle('hidden', !active);
         if (!active) {
             clearTurnTimer();
@@ -1934,6 +1935,7 @@
     }
 
     function handleBoardClick(e) {
+        if (state.opponentLeft) return;
         const cell = e.target instanceof Element ? e.target.closest('.cell') : null;
         if (!cell) return;
         const index = parseInt(cell.dataset.index, 10);
@@ -2006,6 +2008,7 @@
     }
 
     function newGame(broadcast = true) {
+        if (state.opponentLeft) return;
         if (state.mode === 'online' && !state.isHost) {
             if (broadcast && state.conn && state.conn.open) state.conn.send({ type: 'rematch' });
             return;
@@ -2201,6 +2204,11 @@
     function goBackToLobby(message, title) {
         if (message && state.mode === 'online') playSoundEffect('opponentLeft');
         disconnectOnline(true);
+        state.opponentLeft = false;
+        resetBtn.classList.remove('hidden');
+        dismissAppNotice.textContent = 'OK';
+        leaveRoomBtn.classList.add('hidden');
+        appNotice.classList.add('hidden');
         resetAll();
         gameArea.classList.add('hidden');
         lobby.classList.remove('hidden');
@@ -2217,6 +2225,25 @@
             appNotice.classList.remove('hidden');
             dismissAppNotice.focus();
         }
+    }
+
+    // Keep the board and scores on screen; the player chooses when to leave.
+    function handleOpponentLeft(message, title) {
+        if (state.opponentLeft) return;
+        if (gameArea.classList.contains('hidden')) { goBackToLobby(message, title); return; }
+        state.opponentLeft = true;
+        state.connected = false;
+        clearTurnTimer();
+        clearDrawRestartTimer();
+        playSoundEffect('opponentLeft');
+        resetBtn.classList.add('hidden');
+        statusEl.textContent = 'Opponent left. Press Quit to leave the room.';
+        appNoticeTitle.textContent = title;
+        appNoticeMessage.textContent = message + ' Leave the room now, or stay to screenshot the score?';
+        dismissAppNotice.textContent = 'Stay';
+        leaveRoomBtn.classList.remove('hidden');
+        appNotice.classList.remove('hidden');
+        dismissAppNotice.focus();
     }
 
     let lastOpponentLeftTaunt = -1;
@@ -2375,13 +2402,13 @@
                 resetRound();
                 updateUI();
             } else if (data.type === 'disconnect') {
-                goBackToLobby(opponentLeftMessage(), 'Your opponent left the game.');
+                handleOpponentLeft(opponentLeftMessage(), 'Your opponent left the game.');
             }
         });
 
         conn.on('close', () => {
             if (conn !== state.conn) return;
-            goBackToLobby(
+            handleOpponentLeft(
                 'They may have left or lost connection. Either way, rematch time!',
                 'Your opponent disconnected.'
             );
@@ -2499,6 +2526,7 @@
     resetBtn.addEventListener('click', () => newGame(true));
     backBtn.addEventListener('click', () => goBackToLobby());
     dismissAppNotice.addEventListener('click', () => appNotice.classList.add('hidden'));
+    leaveRoomBtn.addEventListener('click', () => goBackToLobby());
     refreshGameBtn.addEventListener('click', () => window.location.reload());
     laterUpdateBtn.addEventListener('click', () => updateNotice.classList.add('hidden'));
     continueWelcomeBtn.addEventListener('click', () => {

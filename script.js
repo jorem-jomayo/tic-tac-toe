@@ -89,7 +89,7 @@
         winner: null,
         winCombo: null,
         lastMove: null,
-        scores: { X: 0, O: 0 },
+        scores: { X: 0, O: 0, draw: 0 },
         mode: 'offline',        // 'offline' | 'online'
         opponent: 'human',      // offline only: 'human' | 'ai'
         difficulty: 'normal',   // 'easy' | 'normal' | 'hard'
@@ -416,7 +416,7 @@
     function resetAll() {
         state.starter = 'X';
         resetRound();
-        state.scores = { X: 0, O: 0 };
+        state.scores = { X: 0, O: 0, draw: 0 };
         state.chatMessages = [];
         state.chatUnread = 0;
         state.chatOpen = true;
@@ -427,6 +427,26 @@
     }
 
     // ---------- Win detection (pure) ----------
+    function hasOpenLine(board, size, len) {
+        for (let r = 0; r < size; r++) {
+            for (let c = 0; c < size; c++) {
+                for (const [dr, dc] of DIRS) {
+                    const er = r + (len - 1) * dr;
+                    const ec = c + (len - 1) * dc;
+                    if (er < 0 || er >= size || ec < 0 || ec >= size) continue;
+                    let x = false, o = false;
+                    for (let i = 0; i < len; i++) {
+                        const cell = board[(r + i * dr) * size + (c + i * dc)];
+                        if (cell === 'X') x = true;
+                        else if (cell === 'O') o = true;
+                    }
+                    if (!x || !o) return true;
+                }
+            }
+        }
+        return false;
+    }
+
     function findResult(board, size, len) {
         for (let r = 0; r < size; r++) {
             for (let c = 0; c < size; c++) {
@@ -448,6 +468,8 @@
             }
         }
         if (board.every((cell) => cell !== null)) return { winner: 'draw', indices: null };
+        // All board sizes: draw early once every possible line already has both X and O.
+        if (!hasOpenLine(board, size, len)) return { winner: 'draw', indices: null };
         return null;
     }
 
@@ -1494,6 +1516,7 @@
             state.gameOver = true;
             state.winner = 'draw';
             state.drawReason = draw;
+            state.scores.draw++;
             state.winCombo = null;
         }
     }
@@ -1598,6 +1621,7 @@
         document.title = appName;
         scoreXEl.textContent = state.scores.X;
         scoreOEl.textContent = state.scores.O;
+        $('scoreDraw').textContent = state.scores.draw;
         chessCaptures.classList.toggle('hidden', state.game !== 'chess');
         renderCapturedPieces(whiteCaptured, state.capturedPieces.w);
         renderCapturedPieces(blackCaptured, state.capturedPieces.b);
@@ -1765,7 +1789,7 @@
             state.gameOver = true;
             state.winner = result.winner;
             state.winCombo = result.indices;
-            if (result.winner !== 'draw') state.scores[result.winner]++;
+            state.scores[result.winner]++;
             if (result.winner === 'draw') clearGameReaction();
             else showGameReaction(isMe(result.winner) ? 'win' : 'loss');
         } else {
@@ -1880,7 +1904,7 @@
         else state.almostMissedBy = null;
         state.winCombo = data.winCombo ? data.winCombo.slice() : null;
         state.lastMove = data.lastMove ?? null;
-        state.scores = { X: data.scores.X, O: data.scores.O };
+        state.scores = { X: data.scores.X, O: data.scores.O, draw: Number.isInteger(data.scores.draw) ? data.scores.draw : 0 };
         if (gameJustEnded) {
             if (state.winner === 'draw') clearGameReaction();
             else showGameReaction(isMe(state.winner) ? 'win' : 'loss');
@@ -2323,7 +2347,7 @@
                 state.myPlayerMark = 'X';
                 state.starter = 'X';
                 resetRound();
-                state.scores = { X: 0, O: 0 };
+                state.scores = { X: 0, O: 0, draw: 0 };
                 conn.send({ type: 'sync', ...snapshot() });
             } else {
                 state.myPlayerMark = 'O';

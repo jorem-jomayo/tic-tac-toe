@@ -26,6 +26,11 @@
         repetition: 'Draw by threefold repetition.',
     };
     const SOUND_EFFECTS = {
+        turn: [
+            { frequency: 1318.5, delay: 0, duration: 0.45, volume: 0.16 },
+            { frequency: 1975.5, delay: 0.02, duration: 0.35, volume: 0.06 },
+            { frequency: 1046.5, delay: 0.22, duration: 0.6, volume: 0.14 },
+        ],
         click: [{ frequency: 660, duration: 0.045, delay: 0, volume: 0.035 }],
         move: [{ frequency: 540, duration: 0.06, delay: 0, volume: 0.04 }],
         win: [

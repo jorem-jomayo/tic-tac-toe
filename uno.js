@@ -306,6 +306,22 @@
         $('unoChatBox').classList.toggle('hidden', !on);
     }
 
+    // Bell button: nudges whoever's turn it is. The host passes it on.
+    function ring(from) {
+        B().sound('turn'); if (navigator.vibrate) navigator.vibrate(200);
+        const st = $('unoStatus'); if (st) st.textContent = `🔔 ${from}: your turn!`;
+    }
+    function hostBell(pid) {
+        const g = S.game, sender = g && g.players.find((p) => p.id === pid);
+        if (!sender || g.phase !== 'play') return;
+        if (Date.now() - (sender.belled || 0) < 9500) return;
+        sender.belled = Date.now();
+        const target = g.view(pid).cur;
+        if (target === pid) return;
+        if (target === S.myId) ring(sender.name);
+        else { const c = S.conns.get(target); if (c && c.open) c.send({ type: 'bell', from: sender.name }); }
+    }
+
     function send(a) {
         if (S.role === 'host') hostAct(S.myId, a);
         else if (S.conn && S.conn.open) S.conn.send(a);
@@ -362,6 +378,7 @@
                 hostBroadcast(true);
                 if (S.chatLog.length) conn.send({ type: 'chatlog', log: S.chatLog.slice(-30) });
             } else if (pid && d.type === 'chat') hostChat(pid, d.text);
+            else if (pid && d.type === 'bell') hostBell(pid);
             else if (pid) hostAct(pid, d);
         });
         conn.on('close', () => {
@@ -400,7 +417,8 @@
 
     function onHostData(conn, d) {
         if (conn !== S.conn || !d || typeof d !== 'object') return;
-        if (d.type === 'full') { const m = typeof d.why === 'string' ? d.why.slice(0, 80) : 'Cannot join.'; reset(); showScreen('join'); $('unoJoinMsg').textContent = m; }
+        if (d.type === 'bell') ring(cleanText(d.from, 24) || 'Player');
+        else if (d.type === 'full') { const m = typeof d.why === 'string' ? d.why.slice(0, 80) : 'Cannot join.'; reset(); showScreen('join'); $('unoJoinMsg').textContent = m; }
         else if (d.type === 'chat' && d.m && typeof d.m === 'object') addChatLine({ id: cleanText(d.m.id, 12), name: cleanText(d.m.name, 24) || 'Player', text: cleanText(d.m.text, 200) });
         else if (d.type === 'chatlog' && Array.isArray(d.log)) d.log.slice(-30).forEach((m) => { if (m && typeof m === 'object') addChatLine({ id: cleanText(m.id, 12), name: cleanText(m.name, 24) || 'Player', text: cleanText(m.text, 200) }); });
         else if (d.type === 'roster') {
@@ -480,6 +498,7 @@
             <div class="uno-hint hidden" id="unoHint"></div>
             <div class="uno-actions">
                 <button class="btn" id="unoPass" type="button">Pass</button>
+                <button class="btn hidden" id="unoBell" type="button">🔔 Bell</button>
                 <button class="btn uno-callbtn" id="unoCall" type="button">UNO!</button>
             </div>
             <div class="uno-hand" id="unoHand"></div>
@@ -566,6 +585,17 @@
         $('unoDraw').addEventListener('click', () => send({ type: 'draw' }));
         $('unoPass').addEventListener('click', () => send({ type: 'pass' }));
         $('unoCall').addEventListener('click', () => send({ type: 'uno' }));
+        $('unoBell').addEventListener('click', () => {
+            if (S.role === 'host') hostBell(S.myId); else if (S.conn && S.conn.open) S.conn.send({ type: 'bell' });
+            const b = $('unoBell'), until = Date.now() + 10000;
+            b.disabled = true;
+            const tick = () => {
+                const left = Math.ceil((until - Date.now()) / 1000);
+                if (left > 0) { b.textContent = `🔔 ${left}s`; setTimeout(tick, 250); }
+                else { b.textContent = '🔔 Bell'; b.disabled = false; }
+            };
+            tick();
+        });
         $('unoNoticeOk').addEventListener('click', () => $('unoNotice').classList.add('hidden'));
         COLORS.forEach((c) => {
             const b = el('button', 'uno-colorbtn c-' + c, COLOR_NAME[c]); b.type = 'button';
@@ -729,6 +759,9 @@
         const chip = $('unoColor'); chip.className = 'uno-colorchip c-' + v.color; chip.textContent = COLOR_NAME[v.color];
         $('unoDir').textContent = v.dir === 1 ? '↻' : '↺';
         const mine = v.cur === S.myId && v.phase === 'play';
+        // Bell (and a short vibration on phones) when the turn passes to you.
+        if (mine && !S.wasMine) { B().sound('turn'); if (navigator.vibrate) navigator.vibrate(200); }
+        S.wasMine = mine;
         const meSeat = v.seats.find((s) => s.id === S.myId);
         const meOut = !!(meSeat && meSeat.out) && v.phase === 'play';
         const hand = $('unoHand'); hand.replaceChildren();
@@ -745,6 +778,7 @@
         });
         $('unoDraw').disabled = !(mine && v.drawn === null);
         $('unoPass').classList.toggle('hidden', !(mine && v.drawn !== null));
+        $('unoBell').classList.toggle('hidden', mine || v.phase !== 'play' || $('unoChatBox').classList.contains('hidden'));
         $('unoCall').classList.toggle('hidden', !(meSeat && !meSeat.out && meSeat.n <= 2 && !meSeat.called && v.phase === 'play'));
         let status = v.msg || '';
         if (v.phase === 'over') {

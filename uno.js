@@ -710,9 +710,8 @@
             const av = el('div', 'avatar avatar-sm'); B().renderAvatar(av, r.avatar);
             box.append(av, el('div', 'uno-seatname', mineSeat ? 'You' : r.name));
             if (!mineSeat && s.n > 0) {
-                const fan = el('div', 'uno-fan'), k = Math.min(s.n, 8), step = k > 1 ? Math.min(14, 72 / (k - 1)) : 0;
-                fan.style.setProperty('--off', ((100 - (26 + (k - 1) * step)) / 2) + '%');
-                for (let i = 0; i < k; i++) { const b = el('span', 'uno-fanc'); b.style.left = `calc(var(--off) + ${i * step}%)`; fan.appendChild(b); }
+                const fan = el('div', 'uno-fan'), k = Math.min(s.n, 8), step = k > 1 ? Math.min(14, 70 / (k - 1)) : 0;
+                for (let i = 0; i < k; i++) { const b = el('span', 'uno-fanc'); b.style.transform = `rotate(${(i - (k - 1) / 2) * step}deg)`; fan.appendChild(b); }
                 box.appendChild(fan);
             }
             box.appendChild(el('div', 'uno-count', mineSeat ? `${s.n} cards` : `× ${s.n}`));

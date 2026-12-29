@@ -91,14 +91,14 @@ server.on('error', (err) => {
 
 server.listen(PORT, '0.0.0.0', () => {
     if (!lan) {
-        console.log(`tic tac toe running at http://localhost:${PORT}`);
+        console.log(`games running at http://localhost:${PORT}`);
         console.log('For LAN play, run "npm install" once, then start this again.');
         return;
     }
     const relay = lan.Aedes();
     new lan.ws.WebSocketServer({ host: '0.0.0.0', port: PEER_PORT })
         .on('connection', (socket) => relay.handle(lan.ws.createWebSocketStream(socket).on('error', () => {})));
-    console.log('tic tac toe LAN mode. Open one of these on BOTH devices:');
+    console.log('games LAN mode. Open one of these on BOTH devices:');
     Object.values(os.networkInterfaces()).flat()
         .filter((n) => n.family === 'IPv4' && !n.internal)
         .forEach((n) => console.log(`  http://${n.address}:${PORT}`));

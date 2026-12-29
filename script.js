@@ -2753,9 +2753,9 @@
     if (pendingInviteCode) {
         setMode('online');
         showLobbyOnline();
-        welcomeMessage.textContent = 'Need a quick break from work? Your friend is waiting—join their tic tac toe match!';
+        welcomeMessage.textContent = 'Need a quick break from work? Your friend is waiting—join their game!';
     } else {
-        welcomeMessage.textContent = 'Need a quick break from work? Play tic tac toe and challenge a friend!';
+        welcomeMessage.textContent = 'Need a quick break from work? Play tic tac toe, chess, or UNO and challenge a friend!';
     }
     welcomeSheet.classList.remove('hidden');
     // Used by uno.js

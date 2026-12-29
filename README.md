@@ -1,6 +1,6 @@
-# Tic Tac Toe
+# Games: Tic Tac Toe, Chess and UNO
 
-A game that can be played **solo/offline** or **online** against another player. Includes Tic Tac Toe and Chess. No game server of your own is needed for online play: messages pass through public MQTT relays.
+Games that can be played **solo/offline** or **online** against other players: Tic Tac Toe, Chess and UNO. No game server of your own is needed for online play: messages pass through public MQTT relays.
 
 ## Choose how you want to play
 
@@ -84,7 +84,7 @@ This is not a permanent deployment: the game runs on your PC, and VS Code create
 node serve.js
 ```
 
-You will see `tic tac toe running at http://localhost:8080`. Do not close the terminal; stopping the server stops the link.
+You will see `games running at http://localhost:8080`. Do not close the terminal; stopping the server stops the link.
 
 4. Open the **Ports** tab below VS Code. If it is not visible, select **View → Terminal**, then **Ports**.
 5. Check whether port `8080` is already in the Ports list. If it is, use the existing entry. If it is not, select **Forward a Port**, enter `8080`, and press Enter.
@@ -147,7 +147,7 @@ If the badge is yellow, open the game through a Dev Tunnel or GitHub Pages link 
 
 | Problem | Solution |
 |---|---|
-| VS Code: `Unable to forward localhost:8080. The host may not be available or that remote port may already be forwarded.` | Check whether port `8080` is already in the **Ports** list. If it is, use its **Forwarded Address** and do not forward it again. If it is not, confirm that the server terminal is open and that you see `tic tac toe running at http://localhost:8080`. |
+| VS Code: `Unable to forward localhost:8080. The host may not be available or that remote port may already be forwarded.` | Check whether port `8080` is already in the **Ports** list. If it is, use its **Forwarded Address** and do not forward it again. If it is not, confirm that the server terminal is open and that you see `games running at http://localhost:8080`. |
 | VS Code log: `authorization_pending` or asking for a GitHub device code | Open `https://github.com/login/device`, enter the code shown by VS Code, and approve access. Never share the code. If it expires, cancel forwarding and try again. |
 | No one can open my invite link | Check the badge. If it is yellow, use a forwarded or GitHub Pages link. |
 | The opponent cannot open the forwarded link | Make sure the forwarded port is **Public** and that VS Code and the server terminal remain open. |

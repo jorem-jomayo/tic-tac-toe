@@ -288,6 +288,19 @@
         else if (S.conn && S.conn.open) S.conn.send({ type: 'chat', text });
     }
 
+    // GIF reactions when a round ends (the same GIFs as tic tac toe and chess)
+    function setReaction(kind) {
+        if (!built) return;
+        const t = $('unoReact'), g = $('unoGG');
+        if (kind === 'win' || kind === 'loss') {
+            $('unoReactGif').src = kind === 'win' ? 'GIGACHAD-4x.gif' : 'NOOOO-4x.gif';
+            $('unoReactText').textContent = kind === 'win' ? 'GIGACHAD! YOU WON!' : 'NOOOO! YOU LOST!';
+            t.dataset.reactionType = kind;
+            t.classList.remove('hidden');
+        } else t.classList.add('hidden');
+        g.classList.toggle('hidden', !kind);
+    }
+
     function updateChatVisibility() {
         const on = !!S.role && !S.offline && (screen === 'room' || screen === 'table');
         $('unoChatBox').classList.toggle('hidden', !on);
@@ -408,11 +421,11 @@
 
     function reset() {
         clearTimeout(S.botTimer);
-        if (built) { $('unoChatLog').replaceChildren(); $('unoChatBadge').classList.add('hidden'); }
+        if (built) { setReaction(null); $('unoChatLog').replaceChildren(); $('unoChatBadge').classList.add('hidden'); }
         try { if (S.conn) S.conn.close(); } catch (e) { /* ignore */ }
         for (const c of S.conns.values()) { try { c.close(); } catch (e) { /* ignore */ } }
         try { if (S.peer) S.peer.destroy(); } catch (e) { /* ignore */ }
-        Object.assign(S, { chatLog: [], lastChat: {}, unread: 0, tips: stored('uno-tips') !== '0', lastView: null, flyFrom: null, game: null, role: null, conns: new Map(), peer: null, conn: null, myId: null, code: '', roster: [], hostId: null, view: null, pendingWild: null, offline: false });
+        Object.assign(S, { reacted: false, chatLog: [], lastChat: {}, unread: 0, tips: stored('uno-tips') !== '0', lastView: null, flyFrom: null, game: null, role: null, conns: new Map(), peer: null, conn: null, myId: null, code: '', roster: [], hostId: null, view: null, pendingWild: null, offline: false });
     }
 
     // ---------- UI ----------
@@ -469,6 +482,9 @@
             </div>
             <div class="uno-hand" id="unoHand"></div>
         </div>
+        <div class="uno-reactions"><div class="almost-message hidden" id="unoReact" role="status">
+            <img class="almost-message-gif" id="unoReactGif" alt="" aria-hidden="true" /><span class="almost-message-text" id="unoReactText"></span></div></div>
+        <div class="gg-reaction uno-gg hidden" id="unoGG" aria-hidden="true"><img src="gg-4x.gif" alt="" /></div>
         <details class="uno-chat hidden" id="unoChatBox"><summary>Chat <span class="uno-chatbadge hidden" id="unoChatBadge"></span></summary>
             <div class="uno-chatlog" id="unoChatLog" aria-live="polite"></div>
             <div class="uno-chatrow"><input id="unoChatInput" type="text" maxlength="200" placeholder="Message" autocomplete="off" aria-label="Chat message" />
@@ -658,6 +674,14 @@
         const prevView = S.lastView;
         S.lastView = S.view;
         renderNow();
+        const rv = S.view;
+        if (rv && screen === 'table' && rv.phase === 'over') {
+            if (!S.reacted) {
+                S.reacted = true;
+                const last = rv.ranking && rv.ranking.length > 1 ? rv.ranking[rv.ranking.length - 1] : null;
+                setReaction(rv.winner === S.myId ? 'win' : last === S.myId ? 'loss' : 'gg');
+            }
+        } else if (S.reacted || (rv && rv.phase !== 'over')) { S.reacted = false; setReaction(null); }
         if (S.view && screen === 'table') animate(prevView, S.view);
     }
 
@@ -806,10 +830,15 @@
         const leave = el('button', 'btn', 'Leave'); leave.type = 'button'; leave.addEventListener('click', () => { reset(); showScreen('home'); }); btns.appendChild(leave);
     }
 
+    // Invite links to a UNO room get their own welcome text.
     window.UNO = { open, close };
     document.addEventListener('DOMContentLoaded', () => {});
     const btn = $('unoGameBtn');
     if (btn) btn.addEventListener('click', () => { B().sound('click'); open(); });
     const code = new URLSearchParams(location.search).get('uno');
-    if (code) open(code.toUpperCase());
+    if (code) {
+        open(code.toUpperCase());
+        const wm = $('welcomeMessage');
+        if (wm) wm.textContent = 'Need a quick break from work? Your friend is waiting—join their UNO game!';
+    }
 })();

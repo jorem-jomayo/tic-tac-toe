@@ -454,6 +454,8 @@
         </div>
         <div class="uno-panel hidden" id="unoRoom">
             <h2 class="uno-title">UNO room</h2>
+            <div class="uno-codebox"><span class="option-label">Room code</span><div class="uno-bigcode" id="unoBigCode"></div>
+                <div class="uno-msg">Friends enter this code under <b>Join online</b> on the UNO page, or open your invite link.</div></div>
             <div class="uno-msg" id="unoRoomInfo"></div>
             <div class="uno-roster" id="unoRoster"></div>
             <div class="uno-row" id="unoRoomBtns"></div>
@@ -806,7 +808,8 @@
         const list = host ? rosterOf(g) : S.roster;
         const max = S.max;
         const link = (() => { const u = new URL(location.href); u.search = ''; u.hash = ''; u.searchParams.set('uno', S.code); return u.toString(); })();
-        $('unoRoomInfo').textContent = `Room code: ${S.code} · ${list.length}/${max} players`;
+        $('unoBigCode').textContent = S.code;
+        $('unoRoomInfo').textContent = `${list.length}/${max} players`;
         const box = $('unoRoster'); box.replaceChildren();
         list.forEach((p) => {
             const row = el('div', 'uno-player');
@@ -817,7 +820,14 @@
         });
         const btns = $('unoRoomBtns'); btns.replaceChildren();
         const add = (label, cls, fn, disabled) => { const b = el('button', cls, label); b.type = 'button'; b.disabled = !!disabled; b.addEventListener('click', fn); btns.appendChild(b); };
-        add('Copy invite link', 'btn', () => { navigator.clipboard && navigator.clipboard.writeText(link).catch(() => {}); });
+        const copier = (label, text) => (ev) => {
+            const b = ev.currentTarget;
+            const done = () => { b.textContent = 'Copied!'; setTimeout(() => { b.textContent = label; }, 1500); };
+            if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => window.prompt('Copy this:', text));
+            else window.prompt('Copy this:', text);
+        };
+        add('Copy room code', 'btn', copier('Copy room code', S.code));
+        add('Copy invite link', 'btn', copier('Copy invite link', link));
         if (host) {
             add('Add computer', 'btn', () => {
                 const used = new Set(g.players.map((p) => p.name));

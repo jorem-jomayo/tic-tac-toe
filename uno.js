@@ -42,6 +42,26 @@
             this.msg = '';
             this.deck = []; this.discard = [];
             this.dir = 1; this.cur = 0; this.color = 'r'; this.drawn = null;
+            this.finished = [];   // ids in the order they emptied their hands
+        }
+        active() { return this.players.filter((p) => !p.out); }
+        callUno(p) { if (!p.called) { p.called = true; p.unos = (p.unos || 0) + 1; } }
+        nextIndex(i, dir) {
+            const n = this.players.length;
+            let j = i;
+            for (let k = 0; k < n; k++) { j = (((j + dir) % n) + n) % n; if (!this.players[j].out) return j; }
+            return i;
+        }
+        // Ends the round when one player is left (the last one standing loses); the first to finish is the round winner.
+        checkOver() {
+            if (this.phase !== 'play' || this.active().length > 1) return;
+            const rest = this.active()[0];
+            if (rest) { rest.rank = this.finished.length + 1; rest.out = true; this.finished.push(rest.id); }
+            const w = this.by(this.finished[0]);
+            this.winner = w ? w.id : null;
+            if (w) w.wins = (w.wins || 0) + 1;
+            this.phase = 'over'; this.drawn = null;
+            this.msg = w ? `${w.name} wins the round!${rest && rest !== w ? ` ${rest.name} is the last player left.` : ''}` : 'Round over.';
         }
         by(id) { return this.players.find((p) => p.id === id); }
         name(p) { return p.name; }
@@ -49,7 +69,8 @@
         deal() {
             this.deck = shuffle(buildDeck());
             this.discard = [];
-            for (const p of this.players) { p.hand = []; p.called = false; }
+            for (const p of this.players) { p.hand = []; p.called = false; p.out = false; p.rank = 0; }
+            this.finished = [];
             for (let k = 0; k < 7; k++) for (const p of this.players) p.hand.push(this.deck.pop());
             const i = this.deck.findIndex((c) => /^[0-9]$/.test(c.v));
             this.discard.push(this.deck.splice(i, 1)[0]);
@@ -71,8 +92,7 @@
             return card || null;
         }
         next(skip = 0) {
-            const n = this.players.length;
-            this.cur = (((this.cur + this.dir * (1 + skip)) % n) + n) % n;
+            for (let k = 0; k < 1 + skip; k++) this.cur = this.nextIndex(this.cur, this.dir);
             this.drawn = null;
         }
         // Returns an error string, or null when the action was accepted.
@@ -80,12 +100,12 @@
             const p = this.by(pid);
             if (!p || !a || typeof a !== 'object') return 'bad';
             if (a.type === 'uno') {
-                if (this.phase === 'play' && p.hand.length <= 2) { p.called = true; this.msg = `${p.name} shouts UNO!`; return null; }
+                if (this.phase === 'play' && !p.out && p.hand.length >= 1 && p.hand.length <= 2) { this.callUno(p); this.msg = `${p.name} shouts UNO!`; return null; }
                 return 'bad';
             }
             if (a.type === 'catch') {
                 const t = this.by(a.target);
-                if (this.phase !== 'play' || !t || t === p || t.hand.length !== 1 || t.called) return 'late';
+                if (this.phase !== 'play' || p.out || !t || t.out || t === p || t.hand.length !== 1 || t.called) return 'late';
                 this.drawOne(t); this.drawOne(t);
                 this.msg = `${p.name} caught ${t.name} without UNO! +2 cards.`;
                 return null;
@@ -113,25 +133,24 @@
                 this.discard.push(card);
                 this.color = card.c === 'w' ? a.color : card.c;
                 if (p.hand.length !== 1) p.called = false;
-                if (!p.hand.length) {
-                    p.wins = (p.wins || 0) + 1;
-                    this.winner = p.id; this.phase = 'over'; this.drawn = null;
-                    this.msg = `${p.name} wins the round!`;
-                    return null;
+                if (!p.hand.length) {          // finished: out of the round, the others play on
+                    p.out = true; p.rank = this.finished.length + 1; this.finished.push(p.id);
+                    this.drawn = null;
+                    if (this.active().length <= 1) { this.checkOver(); return null; }
                 }
-                const n = this.players.length;
-                const nextP = () => this.players[(((this.cur + this.dir) % n) + n) % n];
-                if (card.v === 'S') { this.msg = `${p.name} skipped ${nextP().name}.`; this.next(1); }
+                const nextP = () => this.players[this.nextIndex(this.cur, this.dir)];
+                const done = p.out ? `${p.name} finished #${p.rank}! ` : '';
+                if (card.v === 'S') { this.msg = `${done}${p.name} skipped ${nextP().name}.`; this.next(1); }
                 else if (card.v === 'R') {
                     this.dir = -this.dir;
-                    if (n === 2) { this.msg = `${p.name} played Reverse (skip).`; this.next(1); }
-                    else { this.msg = `${p.name} reversed the direction.`; this.next(); }
+                    if (this.active().length === 2 && !p.out) { this.msg = `${done}${p.name} played Reverse (skip).`; this.next(1); }
+                    else { this.msg = `${done}${p.name} reversed the direction.`; this.next(); }
                 } else if (card.v === 'D' || card.v === 'F') {
                     const victim = nextP(), k = card.v === 'D' ? 2 : 4;
                     for (let i = 0; i < k; i++) this.drawOne(victim);
-                    this.msg = `${victim.name} draws ${k} and loses a turn.`;
+                    this.msg = `${done}${victim.name} draws ${k} and loses a turn.`;
                     this.next(1);
-                } else { this.msg = `${p.name} played ${card.c === 'w' ? 'a wild card' : COLOR_NAME[card.c] + ' ' + symbol(card.v)}.`; this.next(); }
+                } else { this.msg = `${done}${p.name} played ${card.c === 'w' ? 'a wild card' : COLOR_NAME[card.c] + ' ' + symbol(card.v)}.`; this.next(); }
                 return null;
             }
             return 'bad';
@@ -146,7 +165,10 @@
             if (i < this.cur) this.cur--;
             else if (wasCur) { if (this.dir === -1) this.cur--; this.drawn = null; }
             if (this.players.length) this.cur = ((this.cur % this.players.length) + this.players.length) % this.players.length;
+            this.finished = this.finished.filter((x) => x !== pid);
+            if (this.phase === 'play' && this.players.length && this.players[this.cur].out) this.cur = this.nextIndex(this.cur, this.dir);
             this.msg = `${p.name} left the game.`;
+            this.checkOver();
         }
         view(pid) {
             const me = this.by(pid);
@@ -157,7 +179,8 @@
                 cur: playing && this.players[this.cur] ? this.players[this.cur].id : null,
                 drawn: me && this.drawn !== null && this.players[this.cur] === me ? this.drawn : null,
                 hand: me && playing ? sortHand(me.hand.slice()) : [],
-                seats: this.players.map((p) => ({ id: p.id, n: p.hand ? p.hand.length : 0, called: !!p.called, wins: p.wins || 0 })),
+                seats: this.players.map((p) => ({ id: p.id, n: p.hand ? p.hand.length : 0, called: !!p.called, wins: p.wins || 0, unos: p.unos || 0, out: !!p.out, rank: p.rank || 0 })),
+                ranking: this.phase === 'over' ? this.finished.slice() : [],
             };
         }
     }
@@ -208,9 +231,9 @@
         if (!p || !p.bot) return;
         S.botTimer = setTimeout(() => {
             if (g !== S.game || g.phase !== 'play' || g.players[g.cur] !== p) return;
-            if (p.hand.length === 2) p.called = true;
+            if (p.hand.length === 2) g.callUno(p);
             g.act(p.id, botMove(g, p));
-            if (p.hand.length === 1) p.called = true;
+            if (p.hand.length === 1) g.callUno(p);
             hostBroadcast(false);
         }, 1000 + Math.random() * 600);
     }
@@ -227,6 +250,47 @@
     function finishSound() {
         const g = S.game;
         if (g.winner === S.myId) { B().sound('win'); B().confetti(); } else B().sound('loss');
+    }
+
+    // ---------- Chat (relayed by the host) ----------
+    const cleanText = (t, n) => String(t == null ? '' : t).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n);
+
+    function addChatLine(m) {
+        const log = $('unoChatLog');
+        const line = el('div', 'uno-chatline' + (m.id === S.myId ? ' mine' : ''));
+        line.append(el('b', '', (m.id === S.myId ? 'You' : m.name) + ': '), document.createTextNode(m.text));
+        log.appendChild(line);
+        while (log.children.length > 100) log.removeChild(log.firstChild);
+        log.scrollTop = log.scrollHeight;
+        if (m.id !== S.myId && !$('unoChatBox').open) { S.unread++; const b = $('unoChatBadge'); b.textContent = S.unread; b.classList.remove('hidden'); }
+    }
+
+    function hostChat(pid, text) {
+        const g = S.game, p = g && g.by(pid);
+        text = cleanText(text, 200);
+        if (!p || !text) return;
+        const now = Date.now();
+        if (now - (S.lastChat[pid] || 0) < 400) return;          // slow down spammers
+        S.lastChat[pid] = now;
+        const m = { id: pid, name: cleanText(p.name, 24), text };
+        S.chatLog.push(m);
+        if (S.chatLog.length > 60) S.chatLog.shift();
+        for (const conn of S.conns.values()) if (conn.open) conn.send({ type: 'chat', m });
+        addChatLine(m);
+    }
+
+    function sendChat() {
+        const input = $('unoChatInput');
+        const text = cleanText(input.value, 200);
+        if (!text) return;
+        input.value = '';
+        if (S.role === 'host') hostChat(S.myId, text);
+        else if (S.conn && S.conn.open) S.conn.send({ type: 'chat', text });
+    }
+
+    function updateChatVisibility() {
+        const on = !!S.role && !S.offline && (screen === 'room' || screen === 'table');
+        $('unoChatBox').classList.toggle('hidden', !on);
     }
 
     function send(a) {
@@ -250,6 +314,7 @@
             const names = shuffle(BOT_NAMES.slice());
             for (let i = 0; i < bots; i++) { addPlayer(newId(), { name: names[i] }, true); S.game.players[S.game.players.length - 1].avatar = { type: 'emoji', emoji: '🤖', color: '#64748B' }; }
             S.offline = true;
+            updateChatVisibility();
             S.game.deal();
             hostBroadcast(true);
             return;
@@ -282,15 +347,16 @@
                 addPlayer(pid, d.profile, false);
                 S.conns.set(pid, conn);
                 hostBroadcast(true);
-            } else if (pid) hostAct(pid, d);
+                if (S.chatLog.length) conn.send({ type: 'chatlog', log: S.chatLog.slice(-30) });
+            } else if (pid && d.type === 'chat') hostChat(pid, d.text);
+            else if (pid) hostAct(pid, d);
         });
         conn.on('close', () => {
             if (!pid || !S.conns.has(pid)) return;
             S.conns.delete(pid);
             const g = S.game;
             g.remove(pid);
-            if (g.phase === 'play' && g.players.filter((p) => !p.bot).length < 1) g.phase = 'lobby';
-            else if (g.phase === 'play' && g.players.length < 2) { g.phase = 'lobby'; g.msg = 'Not enough players. Back to the room.'; }
+            if (g.phase === 'play' && g.players.length < 2) { g.phase = 'lobby'; g.msg = 'Not enough players. Back to the room.'; }
             hostBroadcast(true);
         });
     }
@@ -322,6 +388,8 @@
     function onHostData(conn, d) {
         if (conn !== S.conn || !d || typeof d !== 'object') return;
         if (d.type === 'full') { const m = typeof d.why === 'string' ? d.why.slice(0, 80) : 'Cannot join.'; reset(); showScreen('join'); $('unoJoinMsg').textContent = m; }
+        else if (d.type === 'chat' && d.m && typeof d.m === 'object') addChatLine({ id: cleanText(d.m.id, 12), name: cleanText(d.m.name, 24) || 'Player', text: cleanText(d.m.text, 200) });
+        else if (d.type === 'chatlog' && Array.isArray(d.log)) d.log.slice(-30).forEach((m) => { if (m && typeof m === 'object') addChatLine({ id: cleanText(m.id, 12), name: cleanText(m.name, 24) || 'Player', text: cleanText(m.text, 200) }); });
         else if (d.type === 'roster') {
             S.roster = sanitizeRoster(d.players);
             S.hostId = typeof d.hostId === 'string' ? d.hostId : null;
@@ -340,10 +408,11 @@
 
     function reset() {
         clearTimeout(S.botTimer);
+        if (built) { $('unoChatLog').replaceChildren(); $('unoChatBadge').classList.add('hidden'); }
         try { if (S.conn) S.conn.close(); } catch (e) { /* ignore */ }
         for (const c of S.conns.values()) { try { c.close(); } catch (e) { /* ignore */ } }
         try { if (S.peer) S.peer.destroy(); } catch (e) { /* ignore */ }
-        Object.assign(S, { tips: stored('uno-tips') !== '0', lastView: null, flyFrom: null, game: null, role: null, conns: new Map(), peer: null, conn: null, myId: null, code: '', roster: [], hostId: null, view: null, pendingWild: null, offline: false });
+        Object.assign(S, { chatLog: [], lastChat: {}, unread: 0, tips: stored('uno-tips') !== '0', lastView: null, flyFrom: null, game: null, role: null, conns: new Map(), peer: null, conn: null, myId: null, code: '', roster: [], hostId: null, view: null, pendingWild: null, offline: false });
     }
 
     // ---------- UI ----------
@@ -381,6 +450,7 @@
                 <span class="uno-topbtns"><button class="btn uno-leave" id="unoHelp" type="button" aria-label="How to play">? Guide</button>
                 <button class="btn uno-leave" id="unoTipsBtn" type="button">Tips: on</button>
                 <button class="btn uno-leave" id="unoLeave" type="button">Leave</button></span></div>
+            <div class="uno-main">
             <div class="uno-ring" id="unoRing">
             <div class="uno-seats" id="unoSeats"></div>
             <div class="uno-center">
@@ -388,6 +458,8 @@
                 <div id="unoTop"></div>
                 <div class="uno-info"><div id="unoColor" class="uno-colorchip"></div><div id="unoDir"></div></div>
             </div>
+            </div>
+            <details class="uno-rank" id="unoRankBox"><summary>Ranking</summary><ol id="unoRankList"></ol><div class="uno-ranknote">Most UNO calls first, then round wins.</div></details>
             </div>
             <div class="uno-msg uno-status" id="unoStatus" role="status" aria-live="polite"></div>
             <div class="uno-hint hidden" id="unoHint"></div>
@@ -397,13 +469,18 @@
             </div>
             <div class="uno-hand" id="unoHand"></div>
         </div>
+        <details class="uno-chat hidden" id="unoChatBox"><summary>Chat <span class="uno-chatbadge hidden" id="unoChatBadge"></span></summary>
+            <div class="uno-chatlog" id="unoChatLog" aria-live="polite"></div>
+            <div class="uno-chatrow"><input id="unoChatInput" type="text" maxlength="200" placeholder="Message" autocomplete="off" aria-label="Chat message" />
+            <button class="btn" id="unoChatSend" type="button">Send</button></div>
+        </details>
         <div class="app-notice-backdrop hidden" id="unoColorPick"><div class="app-notice"><h2>Choose a colour</h2>
             <div class="uno-colors" id="unoColors"></div></div></div>
         <div class="app-notice-backdrop hidden" id="unoGuide" role="dialog" aria-modal="true" aria-labelledby="unoGuideTitle"><div class="app-notice uno-guide">
             <h2 id="unoGuideTitle">How to play UNO</h2>
             <div class="uno-guide-body">
               <h3>Goal</h3>
-              <p>Be the first player to get rid of all your cards.</p>
+              <p>Get rid of all your cards. The first to finish wins the round, but <b>the game keeps going</b> for the others until only <b>one player is left</b>. That last player is the loser, so do not be the last one standing with cards!</p>
               <h3>On your turn</h3>
               <p>Play a card that matches the <b>top card</b> by <b>colour</b>, <b>number</b> or <b>symbol</b>. Cards you can play have a yellow outline; just tap one.</p>
               <p>No card fits? Tap the <b>draw pile</b> to draw one card. If it fits you may play it, or press <b>Pass</b>.</p>
@@ -433,6 +510,7 @@
             <button class="btn btn-primary" id="unoNoticeOk" type="button">OK</button></div></div>`;
         const content = document.querySelector('.content');
         content.parentNode.insertBefore(root, content.nextSibling);
+        $('unoRankBox').open = window.innerWidth > 860;   // collapsed on phones so it does not push your cards down
 
         // A number picker: - 4 +
         const stepper = (host, min, maxV, init, fmt, onPick) => {
@@ -455,6 +533,14 @@
         $('unoCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') startJoining($('unoCode').value); });
         $('unoBack').addEventListener('click', close);
         $('unoHow').addEventListener('click', openGuide);
+        $('unoChatSend').addEventListener('click', sendChat);
+        $('unoChatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendChat(); } });
+        const chatBox = $('unoChatBox');
+        chatBox.addEventListener('toggle', () => { if (chatBox.open) { S.unread = 0; $('unoChatBadge').classList.add('hidden'); } });
+        const wide = window.matchMedia('(min-width: 1360px)');
+        chatBox.open = wide.matches;                       // always open when there is room on the left
+        const onWide = () => { if (wide.matches) chatBox.open = true; };
+        if (wide.addEventListener) wide.addEventListener('change', onWide);
         $('unoHelp').addEventListener('click', openGuide);
         $('unoGuideOk').addEventListener('click', () => $('unoGuide').classList.add('hidden'));
         $('unoTipsBtn').addEventListener('click', () => { S.tips = !S.tips; store('uno-tips', S.tips ? '1' : '0'); render(); });
@@ -486,6 +572,7 @@
         $('unoRoom').classList.toggle('hidden', name !== 'room');
         $('unoTable').classList.toggle('hidden', name !== 'table');
         if (name === 'home') $('unoJoinMsg').textContent = '';
+        updateChatVisibility();
     }
 
     function open(code) {
@@ -590,25 +677,35 @@
             const mineSeat = s.id === S.myId;
             const k = (idx - myIdx + total) % total;
             const theta = (90 + (k * 360) / total) * Math.PI / 180;
-            const box = el('div', 'uno-seat' + (v.cur === s.id ? ' turn' : '') + (mineSeat ? ' me' : ''));
+            const box = el('div', 'uno-seat' + (v.cur === s.id ? ' turn' : '') + (mineSeat ? ' me' : '') + (s.out ? ' out' : ''));
             box.dataset.id = s.id;
             box.style.left = (50 + 42 * Math.cos(theta)) + '%';
             box.style.top = (50 + 40 * Math.sin(theta)) + '%';
             const av = el('div', 'avatar avatar-sm'); B().renderAvatar(av, r.avatar);
-            box.append(av, el('div', 'uno-seatname', mineSeat ? 'You' : r.name), el('div', 'uno-count', `🂠 ${s.n}`));
+            box.append(av, el('div', 'uno-seatname', mineSeat ? 'You' : r.name));
+            if (!mineSeat && s.n > 0) {
+                const fan = el('div', 'uno-fan'), k = Math.min(s.n, 8), step = k > 1 ? Math.min(14, 72 / (k - 1)) : 0;
+                fan.style.setProperty('--off', ((100 - (26 + (k - 1) * step)) / 2) + '%');
+                for (let i = 0; i < k; i++) { const b = el('span', 'uno-fanc'); b.style.left = `calc(var(--off) + ${i * step}%)`; fan.appendChild(b); }
+                box.appendChild(fan);
+            }
+            box.appendChild(el('div', 'uno-count', mineSeat ? `${s.n} cards` : `× ${s.n}`));
             if (s.wins) box.append(el('div', 'uno-wins', `🏆 ${s.wins}`));
-            if (s.n === 1) {
+            if (s.out && v.phase === 'play') box.append(el('div', 'uno-badge uno-done', `#${s.rank} ✓`));
+            else if (s.n === 1) {
                 if (s.called || mineSeat) box.append(el('div', 'uno-badge', 'UNO!'));
                 else { const c = el('button', 'uno-catch', 'Catch!'); c.type = 'button'; c.addEventListener('click', () => send({ type: 'catch', target: s.id })); box.append(c); }
             }
             seats.appendChild(box);
         });
+        renderRank(v);
         const topHost = $('unoTop'); topHost.replaceChildren();
         if (v.top) { const t = cardEl(v.top, 'uno-static'); t.disabled = true; if (performance.now() < (S.hideTopUntil || 0)) t.style.visibility = 'hidden'; topHost.appendChild(t); }
         const chip = $('unoColor'); chip.className = 'uno-colorchip c-' + v.color; chip.textContent = COLOR_NAME[v.color];
         $('unoDir').textContent = v.dir === 1 ? '↻' : '↺';
         const mine = v.cur === S.myId && v.phase === 'play';
         const meSeat = v.seats.find((s) => s.id === S.myId);
+        const meOut = !!(meSeat && meSeat.out) && v.phase === 'play';
         const hand = $('unoHand'); hand.replaceChildren();
         v.hand.forEach((c) => {
             const ok = mine && v.top && canPlay(c, v.hand, v.top, v.color) && (v.drawn === null || v.drawn === c.id);
@@ -623,15 +720,22 @@
         });
         $('unoDraw').disabled = !(mine && v.drawn === null);
         $('unoPass').classList.toggle('hidden', !(mine && v.drawn !== null));
-        $('unoCall').classList.toggle('hidden', !(meSeat && meSeat.n <= 2 && !meSeat.called && v.phase === 'play'));
+        $('unoCall').classList.toggle('hidden', !(meSeat && !meSeat.out && meSeat.n <= 2 && !meSeat.called && v.phase === 'play'));
         let status = v.msg || '';
         if (v.phase === 'over') {
             status = `${v.winner === S.myId ? 'You win' : nameOf(v.winner) + ' wins'} this round! 🏆`;
+            const board = el('ol', 'uno-ranking');
+            (v.ranking || []).forEach((id, i, all) => {
+                const last = i === all.length - 1 && all.length > 1;
+                board.appendChild(el('li', last ? 'last' : '', `${id === S.myId ? 'You' : nameOf(id)}${i === 0 ? ' 🏆' : ''}${last ? ' · last one left' : ''}`));
+            });
+            hand.appendChild(board);
             const row = el('div', 'uno-row');
             if (S.role === 'host') { const nb = el('button', 'btn-proceed', 'Next round'); nb.type = 'button'; nb.addEventListener('click', () => { S.game.deal(); hostBroadcast(false); }); row.appendChild(nb); }
             else row.appendChild(el('div', 'uno-msg', 'Waiting for the host to start the next round…'));
             hand.appendChild(row);
-        } else if (mine) status = (v.drawn !== null ? 'Play the card you drew, or pass.' : 'Your turn.') + (v.msg ? ' · ' + v.msg : '');
+        } else if (meOut) status = `You finished #${meSeat.rank}! 🎉 Watch the others play.` + (v.msg ? ' · ' + v.msg : '');
+        else if (mine) status = (v.drawn !== null ? 'Play the card you drew, or pass.' : 'Your turn.') + (v.msg ? ' · ' + v.msg : '');
         else status = `${nameOf(v.cur)}'s turn.` + (v.msg ? ' · ' + v.msg : '');
         $('unoStatus').textContent = status;
         $('unoTable').classList.toggle('my-turn', mine);
@@ -641,15 +745,35 @@
         if (v.phase === 'play') {
             const playable = mine && v.top ? v.hand.filter((c) => canPlay(c, v.hand, v.top, v.color) && (v.drawn === null || v.drawn === c.id)) : [];
             const stuckWild4 = mine && v.hand.some((c) => c.v === 'F') && !playable.some((c) => c.v === 'F') && v.hand.some((c) => c.c === v.color);
-            if (meSeat && meSeat.n <= 2 && !meSeat.called) tip = 'You are almost out of cards. Press UNO! so nobody can catch you.';
+            if (meSeat && !meSeat.out && meSeat.n <= 2 && !meSeat.called) tip = 'You are almost out of cards. Press UNO! so nobody can catch you.';
             else if (mine && v.drawn !== null) tip = 'You drew a card that fits. Play it, or press Pass.';
             else if (mine && playable.length) tip = 'Tap a card with a yellow outline to play it. It must match the colour, number or symbol of the top card.';
             else if (mine) tip = 'No card fits. Tap the draw pile to draw a card.' + (stuckWild4 ? ' Wild +4 only works when you have no card of the current colour.' : '');
-            else if (v.seats.some((x) => x.id !== S.myId && x.n === 1 && !x.called)) tip = 'Someone has one card and did not say UNO! Press Catch! on them.';
+            else if (meOut) tip = 'You are safe. The game goes on until only one player is left.';
+            else if (v.seats.some((x) => x.id !== S.myId && !x.out && x.n === 1 && !x.called)) tip = 'Someone has one card and did not say UNO! Press Catch! on them.';
             else tip = 'Wait for your turn. You can read the guide with the ? Guide button.';
         }
         hint.textContent = tip ? '💡 ' + tip : '';
         hint.classList.toggle('hidden', !S.tips || !tip);
+    }
+
+    // Side ranking: most UNO calls first, then round wins.
+    function renderRank(v) {
+        const list = $('unoRankList'); list.replaceChildren();
+        const rows = v.seats.map((s) => ({ s, r: S.roster.find((x) => x.id === s.id) || { name: 'Player', avatar: { type: 'emoji', emoji: '🙂', color: '#64748B' } } }))
+            .sort((a, b) => b.s.unos - a.s.unos || b.s.wins - a.s.wins || a.r.name.localeCompare(b.r.name));
+        let place = 0, prev = null;
+        rows.forEach((row, i) => {
+            const key = row.s.unos + '/' + row.s.wins;
+            if (key !== prev) { place = i + 1; prev = key; }
+            const li = el('li', 'uno-rankrow' + (row.s.id === S.myId ? ' me' : ''));
+            const av = el('div', 'avatar avatar-sm'); B().renderAvatar(av, row.r.avatar);
+            const who = el('span', 'uno-rankname', (row.s.id === S.myId ? 'You' : row.r.name));
+            const num = el('span', 'uno-ranknum', (place === 1 && row.s.unos > 0 ? '👑' : '#' + place));
+            const stat = el('span', 'uno-rankstat', `UNO ×${row.s.unos} · 🏆 ${row.s.wins}`);
+            li.append(num, av, who, stat);
+            list.appendChild(li);
+        });
     }
 
     function renderRoom() {

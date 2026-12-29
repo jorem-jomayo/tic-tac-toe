@@ -1,7 +1,24 @@
 // Online play through public MQTT relays (WebSocket). No direct device-to-device link, so no STUN/TURN needed.
 // Offers the small part of the PeerJS "Peer" API that script.js uses. Messages are encrypted with the room code.
 (() => {
-    const DEFAULT_BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+    // Several relays are tried at once. The first one uses port 443, which almost every network allows;
+    // the others use ports that some school/office networks block.
+    const DEFAULT_BROKERS = [
+        'wss://mqtt.eclipseprojects.io:443/mqtt',
+        'wss://broker.emqx.io:8084/mqtt',
+        'wss://broker.hivemq.com:8884/mqtt',
+        'wss://test.mosquitto.org:8081',
+    ];
+
+    // One place that turns a connection error into a message people can act on.
+    window.relayErrorText = (e) => {
+        const t = e && e.type;
+        if (t === 'peer-unavailable') return 'Room not found. Check the code, and make sure the host is waiting.';
+        if (t === 'lib') return 'The connection library could not load. Refresh the page with Ctrl+Shift+R. If it keeps happening, make sure mqtt.min.js was uploaded with the game.';
+        if (t === 'insecure') return 'Online play needs a secure page. Open the game with an https:// link (GitHub Pages or a dev tunnel), or use LAN mode.';
+        if (t === 'network' || t === 'server-error' || t === 'socket-error' || t === 'socket-closed') return 'Cannot reach the relay servers. Your network may be blocking them: try mobile data or a phone hotspot.';
+        return 'Error: ' + ((e && (e.message || e.type)) || 'unknown');
+    };
     const enc = new TextEncoder(), dec = new TextDecoder();
 
     class Emitter {
@@ -47,6 +64,10 @@
             this.rooms = new Map();
             this.queue = Promise.resolve();
             this.sending = Promise.resolve();
+            this.failed = {};
+            const bail = (type, message) => setTimeout(() => { if (!this.destroyed) this.emit('error', { type, message }); }, 0);
+            if (!window.mqtt) { bail('lib', 'mqtt library missing'); return; }
+            if (!(window.TTT_CONFIG && window.TTT_CONFIG.plain) && !(window.crypto && window.crypto.subtle)) { bail('insecure', 'no crypto.subtle (not a secure page)'); return; }
             const urls = (window.TTT_CONFIG && window.TTT_CONFIG.brokers) || DEFAULT_BROKERS;
             const ready = customId ? makeRoom(customId) : Promise.resolve(null);
             ready.then((room) => {
@@ -59,11 +80,12 @@
                         const done = () => { if (!this.open && !this.destroyed) { this.open = true; this.id = customId || this.me; this.emit('open', this.id); } };
                         if (room) c.subscribe(room.topic, { qos: 1 }, done); else done();
                     });
-                    c.on('error', (e) => console.warn(url, e.message));
+                    c.on('error', (e) => { this.failed[url] = e.message; console.warn(url, e.message); });
+                    c.on('connect', () => { delete this.failed[url]; });
                     return c;
                 });
             }).catch((e) => this.emit('error', e));
-            this.watchdog = setTimeout(() => { if (!this.open && !this.destroyed) this.emit('error', { type: 'network' }); }, 12000);
+            this.watchdog = setTimeout(() => { if (!this.open && !this.destroyed) { console.warn('No relay reachable:', this.failed); this.emit('error', { type: 'network', failed: this.failed }); } }, 14000);
             this.onHide = () => this.destroy();
             window.addEventListener('pagehide', this.onHide);
         }

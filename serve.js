@@ -66,8 +66,9 @@ const server = http.createServer((req, res) => {
     const type = TYPES[path.extname(urlPath).toLowerCase()];
     if (!type || urlPath.split('/').some((segment) => segment.startsWith('.'))) return send(res, 404, 'Not found');
 
-    const file = lan && urlPath === '/mqtt.min.js' ? lan.client : path.resolve(ROOT, '.' + urlPath);
-    if (!file.startsWith(ROOT + path.sep)) return send(res, 403, 'Forbidden');   // no path traversal
+    const useLan = lan && urlPath === '/mqtt.min.js';   // the npm copy of the library (wherever node_modules is)
+    const file = useLan ? lan.client : path.resolve(ROOT, '.' + urlPath);
+    if (!useLan && !file.startsWith(ROOT + path.sep)) return send(res, 403, 'Forbidden');   // no path traversal
 
     fs.readFile(file, (err, data) => {
         if (err) return send(res, 404, 'Not found');

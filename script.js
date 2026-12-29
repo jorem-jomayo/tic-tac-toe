@@ -2454,10 +2454,8 @@
             }
             if (err.type === 'peer-unavailable') {
                 connectionStatus.textContent = 'Room not found. Check the code, or ask your opponent to host again.';
-            } else if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(err.type)) {
-                connectionStatus.textContent = 'Cannot reach the matchmaking server. Check your internet or firewall.';
             } else {
-                connectionStatus.textContent = 'Error: ' + (err.message || err.type);
+                connectionStatus.textContent = window.relayErrorText ? window.relayErrorText(err) : 'Error: ' + (err.message || err.type);
             }
             hostBtn.disabled = false;
             hostBtn.textContent = 'Host Game';
@@ -2558,7 +2556,7 @@
             if (connectionStatus.textContent !== 'Connecting…') return;
             connectionStatus.textContent = peer.open
                 ? 'Could not connect. The host may be offline, or this network blocks the relay.'
-                : 'Cannot reach the matchmaking server. Check your internet or firewall.';
+                : window.relayErrorText({ type: 'network' });
         }, 15000);
     }
 

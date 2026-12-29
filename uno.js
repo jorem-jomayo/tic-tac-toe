@@ -355,7 +355,7 @@
         const peer = new window.Peer('uno-' + S.code);
         S.peer = peer;
         peer.on('open', () => { if (S.peer === peer) { hostBroadcast(true); } });
-        peer.on('error', (e) => { if (S.peer === peer) notice('Could not reach the relay', 'Check your internet connection and try again.', true); });
+        peer.on('error', (e) => { if (S.peer === peer) notice('Could not connect', window.relayErrorText(e), true); });
         peer.on('connection', (conn) => onGuest(conn));
         hostBroadcast(true);
     }
@@ -409,7 +409,7 @@
         });
         peer.on('error', (e) => {
             if (S.peer !== peer) return;
-            const m = e && e.type === 'peer-unavailable' ? 'Room not found. Check the code, and make sure the host is waiting.' : 'Cannot reach the relay. Check your internet connection.';
+            const m = window.relayErrorText(e);
             reset(); $('unoJoinMsg').textContent = m;
         });
         setTimeout(() => { if (S.peer === peer && !S.view && $('unoJoinMsg').textContent === 'Connecting…') { reset(); $('unoJoinMsg').textContent = 'Could not connect. The host may be offline.'; } }, 16000);

@@ -103,7 +103,7 @@ No server needs to run on your PC.
 ### Easier: use the website with no Git
 1. Go to https://github.com/new, enter a repository name such as `tictactoe`, select **Public**, then select **Create repository**.
 2. Select **uploading an existing file** and upload:
-   `index.html`, `style.css`, `script.js`, `relay.js`, `uno.js`, `config.js`, `favicon.svg`, `AlmostAlmost-4x.gif`, `GIGACHAD-4x.gif`, `NOOOO-4x.gif`, and `gg-4x.gif`.
+   `index.html`, `style.css`, `script.js`, `relay.js`, `mqtt.min.js`, `uno.js`, `config.js`, `favicon.svg`, `AlmostAlmost-4x.gif`, `GIGACHAD-4x.gif`, `NOOOO-4x.gif`, and `gg-4x.gif`.
 3. Select **Commit changes**.
 4. Go to **Settings → Pages**. Under **Source**, select **Deploy from a branch**, branch **main**, folder **/ (root)**, then **Save**.
 5. Wait about 1 minute. The link will appear as `https://<username>.github.io/<repo>/`.
@@ -111,7 +111,7 @@ No server needs to run on your PC.
 ### Using Git
 ```bash
 git init
-git add index.html style.css script.js relay.js uno.js config.js favicon.svg AlmostAlmost-4x.gif GIGACHAD-4x.gif NOOOO-4x.gif gg-4x.gif
+git add index.html style.css script.js relay.js mqtt.min.js uno.js config.js favicon.svg AlmostAlmost-4x.gif GIGACHAD-4x.gif NOOOO-4x.gif gg-4x.gif
 git commit -m "tic tac toe"
 git branch -M main
 git remote add origin https://github.com/<username>/<repo>.git
@@ -152,8 +152,10 @@ If the badge is yellow, open the game through a Dev Tunnel or GitHub Pages link 
 | No one can open my invite link | Check the badge. If it is yellow, use a forwarded or GitHub Pages link. |
 | The opponent cannot open the forwarded link | Make sure the forwarded port is **Public** and that VS Code and the server terminal remain open. |
 | "Room not found" | The code is incorrect or the host closed the game. Start **Host Game** again. |
-| "Could not connect" after 15 seconds | The host may be offline, or the network blocks the relays (ports 8084 and 8884). Try a phone hotspot. |
-| "Cannot reach the matchmaking server" | There is no internet connection, or the firewall is blocking `broker.emqx.io` and `broker.hivemq.com`. |
+| "Could not connect" after 15 seconds | The host may be offline, or the network blocks the relays. Try a phone hotspot. |
+| "Cannot reach the relay servers" | The network blocks the public relays (`mqtt.eclipseprojects.io` on port 443, `broker.emqx.io`, `broker.hivemq.com`, `test.mosquitto.org`). Try mobile data or a phone hotspot. |
+| "Online play needs a secure page" | Open the game with an `https://` link (GitHub Pages or a dev tunnel), or use LAN mode. |
+| "The connection library could not load" | Upload `mqtt.min.js` together with the other files, then refresh with **Ctrl+Shift+R**. |
 | Nothing changes after changing the code | Refresh the page with **Ctrl+Shift+R**. |
 | Profile picture upload does not work | Use JPG or PNG. Some browsers cannot read HEIC files. |
 
@@ -165,6 +167,7 @@ If the badge is yellow, open the game through a Dev Tunnel or GitHub Pages link 
 |---|---|
 | `index.html`, `style.css`, `script.js` | The game |
 | `relay.js` | Online play through MQTT relays |
+| `mqtt.min.js` | The MQTT library used by `relay.js` (kept local so it does not depend on a CDN) |
 | `uno.js` | The UNO game |
 | `config.js` | Connection settings; set `brokers` in `window.TTT_CONFIG` to use other relays |
 | `serve.js` | Small server for VS Code Port Forwarding and LAN play |

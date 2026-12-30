@@ -2276,7 +2276,31 @@
     };
     const unoIsOpen = () => !!$('unoScreen') && !$('unoScreen').classList.contains('hidden');
 
+    // Each game shows its own tab icon; home and tic tac toe use favicon.svg.
+    const svgIcon = (body) => 'data:image/svg+xml,' + encodeURIComponent(
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${body}</svg>`);
+    const card = (color, x, turn) =>
+        `<rect x="${x}" y="12" width="28" height="42" rx="5" fill="${color}" stroke="#fff" stroke-width="3" transform="rotate(${turn} 32 56)"/>`;
+    const TAB_ICONS = {
+        ttt: 'favicon.svg',
+        chess: svgIcon('<rect width="64" height="64" rx="12" fill="#739552"/>' +
+            '<g fill="#fff" stroke="#1d2922" stroke-width="2.5" stroke-linejoin="round">' +
+            '<path d="M26 27h12c0 10 3 16 8 21H18c5-5 8-11 8-21z"/><circle cx="32" cy="19" r="10"/>' +
+            '<rect x="14" y="47" width="36" height="9" rx="3"/></g>'),
+        uno: svgIcon(card('#dc2626', 18, -24) + card('#eab308', 18, -8) + card('#16a34a', 18, 8) + card('#2563eb', 18, 24)),
+    };
+    const tabIcon = document.querySelector('link[rel="icon"]');
+
+    function syncTabIcon() {
+        const game = unoIsOpen() ? 'uno'
+            : !gameArea.classList.contains('hidden') ? state.game
+            : currentPage() || (onlineSection.classList.contains('hidden') ? 'ttt' : state.game);
+        const href = TAB_ICONS[game] || TAB_ICONS.ttt;
+        if (tabIcon && tabIcon.getAttribute('href') !== href) tabIcon.setAttribute('href', href);
+    }
+
     function syncPage() {
+        syncTabIcon();
         const home = !currentPage() && onlineSection.classList.contains('hidden') &&
             gameArea.classList.contains('hidden') && !unoIsOpen();
         lobby.classList.toggle('home', home);

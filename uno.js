@@ -512,7 +512,6 @@
                 <button class="btn-proceed" id="unoJoin" type="button">Join</button>
                 <div class="uno-msg" id="unoJoinMsg"></div></div>
             <button class="btn" id="unoHow" type="button">How to play UNO</button>
-            <button class="btn" id="unoBack" type="button">Back</button>
         </div>
         <div class="uno-panel hidden" id="unoRoom">
             <h2 class="uno-title">UNO room</h2>
@@ -617,7 +616,6 @@
         $('unoHost').addEventListener('click', () => { B().sound('click'); startHosting(max, 0); });
         $('unoJoin').addEventListener('click', () => { B().sound('click'); startJoining($('unoCode').value); });
         $('unoCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') startJoining($('unoCode').value); });
-        $('unoBack').addEventListener('click', close);
         $('unoHow').addEventListener('click', openGuide);
         $('unoChatSend').addEventListener('click', sendChat);
         $('unoChatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendChat(); } });
@@ -930,10 +928,17 @@
     }
 
     // Invite links to a UNO room get their own welcome text.
-    window.UNO = { open, close };
+    // Page back button: leave a room or table first. Returns false when already on the UNO home.
+    function back() {
+        if (screen === 'home') return false;
+        reset();
+        showScreen('home');
+        return true;
+    }
+    window.UNO = { open, close, back };
     document.addEventListener('DOMContentLoaded', () => {});
     const btn = $('unoGameBtn');
-    if (btn) btn.addEventListener('click', () => { B().sound('click'); open(); });
+    if (btn) btn.addEventListener('click', () => { B().sound('click'); location.hash = 'uno'; });
     const code = new URLSearchParams(location.search).get('uno');
     if (code) {
         open(code.toUpperCase());

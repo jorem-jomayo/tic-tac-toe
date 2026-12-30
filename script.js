@@ -1637,7 +1637,7 @@
     function updateUI() {
         const isChess = state.game === 'chess';
         const appName = gameArea.classList.contains('hidden')
-            ? 'games'
+            ? PAGES[currentPage()] || 'games'
             : isChess ? 'chess' : 'tic tac toe';
         contentEl.classList.toggle(
             'game-layout',
@@ -1707,6 +1707,7 @@
         renderGameHints();
         renderTurnTimer();
         renderBoard();
+        syncPage();
         chatShell.classList.toggle(
             'hidden',
             state.mode !== 'online' || gameArea.classList.contains('hidden') || !state.connected,
@@ -2119,6 +2120,7 @@
 
     // ---------- Lobby controls ----------
     function updateHint() {
+        rulesCard.querySelector('.rules-sub').classList.toggle('hidden', state.game === 'chess');
         if (state.game === 'chess') {
             winHint.innerHTML = '<b>Checkmate</b> the opponent’s king.';
             rulesDemo.style.gridTemplateColumns = 'repeat(8, 1fr)';
@@ -2264,6 +2266,44 @@
         }
     }
 
+    // ---------- Pages ----------
+    // Home lists the games; each game has its own page (#ttt, #chess, #uno).
+    const PAGES = { ttt: 'tic tac toe', chess: 'chess', uno: 'uno' };
+    const pageBackBtn = $('pageBackBtn');
+    const currentPage = () => {
+        const id = window.location.hash.slice(1);
+        return Object.prototype.hasOwnProperty.call(PAGES, id) ? id : '';
+    };
+    const unoIsOpen = () => !!$('unoScreen') && !$('unoScreen').classList.contains('hidden');
+
+    function syncPage() {
+        const home = !currentPage() && onlineSection.classList.contains('hidden') &&
+            gameArea.classList.contains('hidden') && !unoIsOpen();
+        lobby.classList.toggle('home', home);
+        pageBackBtn.classList.toggle('hidden', home);
+    }
+
+    function showPage() {
+        const page = currentPage();
+        if (unoIsOpen()) window.UNO.close();
+        if (!gameArea.classList.contains('hidden')) goBackToLobby();
+        disconnectOnline(true);
+        if (page === 'ttt' || page === 'chess') setGameType(page);
+        showLobbyMain();
+        if (page === 'uno') window.UNO.open();
+        else updateUI();
+        syncPage();
+    }
+
+    // Back goes up one step: game -> that game's page -> home.
+    function goBack() {
+        if (unoIsOpen() && window.UNO.back()) return;
+        if (!unoIsOpen() && !gameArea.classList.contains('hidden')) { goBackToLobby(); return; }
+        if (!unoIsOpen() && !onlineSection.classList.contains('hidden')) { disconnectOnline(true); showLobbyMain(); return; }
+        if (window.location.hash) window.location.hash = '';
+        else showPage();
+    }
+
     function showLobbyMain() {
         onlineSection.classList.add('hidden');
         document.querySelectorAll('#lobby > .option-row').forEach((row) => {
@@ -2278,6 +2318,7 @@
         });
         rulesCard.classList.remove('hidden');
         proceedBtn.parentElement.classList.remove('hidden');
+        syncPage();
     }
 
     function showLobbyOnline() {
@@ -2291,6 +2332,7 @@
         connectionStatus.textContent = state.game === 'chess'
             ? 'Chess – checkmate the king to win. Choose Host or Join.'
             : `Board ${state.size}×${state.size} – get ${WIN_LENGTH[state.size]} in a row to win. Choose Host or Join.`;
+        syncPage();
     }
 
     function proceed() {
@@ -2606,7 +2648,9 @@
         button.addEventListener('click', () => setTurnTimeLimit(parseInt(button.dataset.seconds, 10)));
     });
     sizeBtns.forEach((b) => b.addEventListener('click', () => setBoardSize(parseInt(b.dataset.size, 10))));
-    gameBtns.forEach((button) => button.addEventListener('click', () => setGameType(button.dataset.game)));
+    gameBtns.forEach((button) => button.addEventListener('click', () => { window.location.hash = button.dataset.game; }));
+    pageBackBtn.addEventListener('click', goBack);
+    window.addEventListener('hashchange', showPage);
     oppBtns.forEach((b) => b.addEventListener('click', () => setOpponent(b.dataset.opp)));
     diffBtns.forEach((b) => b.addEventListener('click', () => setDifficulty(b.dataset.diff)));
     proceedBtn.addEventListener('click', proceed);
@@ -2766,6 +2810,11 @@
         welcomeMessage.textContent = 'Need a quick break from work? Play tic tac toe, chess, or UNO and challenge a friend!';
     }
     welcomeSheet.classList.remove('hidden');
+    // uno.js loads after this file, so open the right page once every script has run.
+    document.addEventListener('DOMContentLoaded', () => {
+        if (pendingInviteCode || new URLSearchParams(window.location.search).has('uno')) syncPage();
+        else showPage();
+    });
     // Used by uno.js
     window.TTT_BRIDGE = {
         getProfile: () => profile,

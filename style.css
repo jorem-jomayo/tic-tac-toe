@@ -1120,6 +1120,13 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .board.chess-board .cell::before { font-size: 8px !important; }
 }
 
+/* ---------- Pages ---------- */
+#pageBackBtn { font-size: 20px; }
+.title-wrap { margin-right: auto; }
+.lobby.home > :not(#gameRow) { display: none !important; }
+.lobby:not(.home) > #gameRow { display: none !important; }
+.lobby.home #gameRow .seg-btn.active { background: transparent; color: var(--ink-2); }
+
 /* ---------- UNO ---------- */
 .uno { width: 100%; max-width: 920px; margin: 0 auto; padding: 18px 16px 28px; }
 .uno-panel { display: flex; flex-direction: column; gap: 18px; max-width: 520px; margin: 0 auto; }

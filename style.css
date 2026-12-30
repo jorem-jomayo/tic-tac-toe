@@ -1064,7 +1064,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 }
 @media (max-height: 820px) {
     body.game-active #board {
-        width: min(100%, max(190px, calc(100dvh - 439px)));
+        width: min(100%, max(190px, calc(100dvh - 389px)));
         margin-right: auto;
         margin-left: auto;
     }
@@ -1090,7 +1090,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
         max-width: none;
         padding: 18px 64px;
     }
-    .window:has(> .content.chess-view) > .page-head { position: absolute; top: 76px; left: 16px; width: auto; margin: 0; padding: 14px 0 0; }
     .chess-view .game-area { display: contents; }
     .content.chess-view .game-area > *,
     .content.chess-view .chat-shell,
@@ -1134,6 +1133,23 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .lobby.home > :not(#gameRow) { display: none !important; }
 .lobby:not(.home) > #gameRow { display: none !important; }
 .lobby.home #gameRow .seg-btn.active { background: transparent; color: var(--ink-2); }
+
+/* Back button: beside the column, level with its first row. Narrow screens keep it above. */
+@media (min-width: 640px) {
+    .page-head { height: 0; min-height: 0; padding: 0; max-width: none; }
+    #pageBackBtn { position: absolute; top: 32px; right: calc(50% + 272px); }
+    .window:has(#unoScreen:not(.hidden) #unoTable.hidden) #pageBackBtn { top: 13px; }
+    /* The UNO table is wide, so the button gets its own line there. */
+}
+@media (max-width: 639px) {
+    body.game-active .content:not(.chess-view) #board { width: min(100%, max(190px, calc(100dvh - 439px))); margin-inline: auto; }
+}
+@media (min-width: 900px) {
+    .window:has(> .content.chess-view) > .page-head #pageBackBtn {
+        top: 18px;
+        right: calc(50% + (max(360px, min(100vw - 472px, 100dvh - 150px, 920px)) + 344px) / 2 + 12px);
+    }
+}
 
 /* ---------- UNO ---------- */
 .uno { width: 100%; max-width: 920px; margin: 0 auto; padding: 18px 16px 28px; }
@@ -1335,3 +1351,20 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* Bigger card count on UNO seats */
 .uno-seat .uno-count { font-size: 18px; font-weight: 800; line-height: 1.2; color: var(--ink); background: var(--fill); padding: 2px 6px; white-space: nowrap; }
 @media (max-width: 560px) { .uno-seat .uno-count { font-size: 15px; padding: 1px 4px; } }
+
+/* Back button inside the UNO table's top row. */
+.window:has(#unoScreen:not(.hidden) #unoTable:not(.hidden)) > .page-head { height: 0; min-height: 0; padding: 0; }
+.uno-top #pageBackBtn { position: static; }
+#unoCodeBadge { margin-right: auto; }
+
+/* 8 to 10 players: compact seats along the table edges so nobody overlaps. */
+.uno-ring.crowd { --seat-w: 92px; height: 410px; }
+.uno-ring.crowd .uno-seat { width: var(--seat-w); gap: 1px; padding: 5px 4px; }
+.uno-ring.crowd .uno-seat .avatar { width: 26px; height: 26px; font-size: 15px; }
+.uno-ring.crowd .uno-fan { height: 28px; margin: 0; }
+.uno-ring.crowd .uno-seat .uno-count { font-size: 14px; padding: 0 5px; }
+.uno-ring.crowd .uno-center { top: 53%; }
+@media (max-width: 560px) {
+    .uno-ring.crowd { --seat-w: 62px; }
+    .uno-ring.crowd .uno-center { gap: 5px; }
+}

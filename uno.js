@@ -667,7 +667,15 @@
         $('unoRoom').classList.toggle('hidden', name !== 'room');
         $('unoTable').classList.toggle('hidden', name !== 'table');
         if (name === 'home') $('unoJoinMsg').textContent = '';
+        placeBackBtn(name === 'table');
         updateChatVisibility();
+    }
+
+    // At the table the page's back button joins the table's own top row.
+    function placeBackBtn(atTable) {
+        const btn = document.getElementById('pageBackBtn');
+        const home = document.querySelector(atTable ? '.uno-top' : '.page-head');
+        if (btn && home && btn.parentNode !== home) home.prepend(btn);
     }
 
     function open(code) {
@@ -682,6 +690,7 @@
     }
     function close() {
         reset();
+        placeBackBtn(false);
         $('unoScreen').classList.add('hidden');
         document.querySelector('.content').classList.remove('hidden');
         B().refresh();
@@ -775,6 +784,18 @@
         // Seat everyone around a circle: you at the bottom, the others in turn order (clockwise).
         const total = v.seats.length;
         const myIdx = Math.max(0, v.seats.findIndex((x) => x.id === S.myId));
+        // From 8 players a circle overlaps, so opponents line the left, top and right edges instead.
+        const crowd = total >= 8;
+        seats.closest('.uno-ring').classList.toggle('crowd', crowd);
+        const others = total - 1, side = Math.round(others / 3), across = others - side * 2;
+        const rows = side === 3 ? [83, 50, 17] : [72, 28];   // bottom to top
+        const edge = 'calc(var(--seat-w) / 2 + 2px)';
+        function crowdSpot(k) {
+            if (k === 0) return ['50%', 'calc(100% - 54px)'];
+            if (k <= side) return [edge, rows[k - 1] + '%'];
+            if (k <= side + across) return [(across === 3 ? [29, 50, 71] : [37, 63])[k - side - 1] + '%', '66px'];
+            return ['calc(100% - ' + edge.slice(5), rows[others - k] + '%'];
+        }
         v.seats.forEach((s, idx) => {
             const r = S.roster.find((x) => x.id === s.id) || { name: 'Player', avatar: { type: 'emoji', emoji: '🙂', color: '#64748B' } };
             const mineSeat = s.id === S.myId;
@@ -782,8 +803,9 @@
             const theta = (90 + (k * 360) / total) * Math.PI / 180;
             const box = el('div', 'uno-seat' + (v.cur === s.id ? ' turn' : '') + (mineSeat ? ' me' : '') + (s.out ? ' out' : ''));
             box.dataset.id = s.id;
-            box.style.left = (50 + 42 * Math.cos(theta)) + '%';
-            box.style.top = (50 + 40 * Math.sin(theta)) + '%';
+            const [x, y] = crowd ? crowdSpot(k) : [(50 + 42 * Math.cos(theta)) + '%', (50 + 40 * Math.sin(theta)) + '%'];
+            box.style.left = x;
+            box.style.top = y;
             const av = el('div', 'avatar avatar-sm'); B().renderAvatar(av, r.avatar);
             box.append(av, el('div', 'uno-seatname', mineSeat ? 'You' : r.name));
             if (!mineSeat && s.n > 0) {

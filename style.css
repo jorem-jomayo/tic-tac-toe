@@ -1064,7 +1064,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 }
 @media (max-height: 820px) {
     body.game-active #board {
-        width: min(100%, max(190px, calc(100dvh - 389px)));
+        width: min(100%, max(190px, calc(100dvh - 439px)));
         margin-right: auto;
         margin-left: auto;
     }
@@ -1080,7 +1080,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (min-width: 900px) {
     body.game-active .content.chess-view {
         --side: 320px;
-        --board-size: max(360px, min(100vw - var(--side) - 72px, 100dvh - 150px, 920px));
+        --board-size: max(360px, min(100vw - var(--side) - 152px, 100dvh - 150px, 920px));
         display: grid;
         grid-template-columns: var(--board-size) var(--side);
         grid-template-rows: repeat(10, max-content) 1fr;
@@ -1088,8 +1088,9 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
         align-content: start;
         justify-content: center;
         max-width: none;
-        padding: 18px 24px;
+        padding: 18px 64px;
     }
+    .window:has(> .content.chess-view) > .page-head { position: absolute; top: 76px; left: 16px; width: auto; margin: 0; padding: 14px 0 0; }
     .chess-view .game-area { display: contents; }
     .content.chess-view .game-area > *,
     .content.chess-view .chat-shell,
@@ -1122,7 +1123,14 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* ---------- Pages ---------- */
 #pageBackBtn { font-size: 20px; }
-.title-wrap { margin-right: auto; }
+.page-head { position: relative; z-index: 5; width: 100%; max-width: 520px; min-height: 50px; margin: 0 auto; padding: 14px 26px 0; }
+/* Menus sit in the middle of the screen; the back button stays just above them. */
+.window:has(#lobby:not(.hidden)):has(> .content:not(.hidden)) > .page-head,
+.window:has(#unoScreen:not(.hidden) #unoTable.hidden) > .page-head { margin-top: auto; }
+.window:has(#lobby:not(.hidden)) > .content:not(.hidden) { flex: none; }
+.window:has(#lobby:not(.hidden)):has(> .content:not(.hidden)) > .site-credit,
+.window:has(#unoScreen:not(.hidden) #unoTable.hidden) > .site-credit { margin-top: auto; }
+@media (max-width: 520px) { .page-head { padding: 12px 16px 0; } }
 .lobby.home > :not(#gameRow) { display: none !important; }
 .lobby:not(.home) > #gameRow { display: none !important; }
 .lobby.home #gameRow .seg-btn.active { background: transparent; color: var(--ink-2); }

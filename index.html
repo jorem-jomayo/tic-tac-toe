@@ -19,7 +19,6 @@
 
     <main class="window">
         <header class="titlebar">
-            <button id="pageBackBtn" class="icon-btn hidden" type="button" aria-label="Back" title="Back">←</button>
             <div class="title-wrap">
                 <div class="title">games</div>
                 <div class="host-badge" id="hostBadge"><i class="host-dot"></i><span id="hostLabel">Checking…</span></div>
@@ -33,11 +32,15 @@
             </div>
         </header>
 
+        <div class="page-head">
+            <button id="pageBackBtn" class="icon-btn hidden" type="button" aria-label="Back" title="Back">←</button>
+        </div>
+
         <div class="content">
             <!-- ===== LOBBY ===== -->
             <section id="lobby" class="lobby">
                 <div class="option-row" id="gameRow">
-                    <span class="option-label">Game</span>
+                    <span class="option-label">Choose game</span>
                     <div class="segmented">
                         <button id="tttGameBtn" class="seg-btn game-btn active" type="button" data-game="ttt">tic tac toe</button>
                         <button id="chessGameBtn" class="seg-btn game-btn" type="button" data-game="chess">Chess</button>

@@ -24,7 +24,9 @@
         return a;
     }
     // Wild Draw 4 may only be played when you hold no card of the current colour.
-    function canPlay(card, hand, top, color) {
+    // Stacking mode: while a penalty is waiting (pend), only the same draw card may answer it (+2 on +2, +4 on +4).
+    function canPlay(card, hand, top, color, pend) {
+        if (pend) return card.v === pend.v;
         if (card.v === 'F') return !hand.some((h) => h.c === color);
         return card.c === 'w' || card.c === color || card.v === top.v;
     }
@@ -43,6 +45,8 @@
             this.deck = []; this.discard = [];
             this.dir = 1; this.cur = 0; this.color = 'r'; this.drawn = null;
             this.finished = [];   // ids in the order they emptied their hands
+            this.mode = 'classic';   // 'classic' | 'stack'
+            this.pend = null;        // stacked penalty waiting for the current player: { n, v }
         }
         active() { return this.players.filter((p) => !p.out); }
         callUno(p) { if (!p.called) { p.called = true; p.unos = (p.unos || 0) + 1; } }
@@ -60,7 +64,7 @@
             const w = this.by(this.finished[0]);
             this.winner = w ? w.id : null;
             if (w) w.wins = (w.wins || 0) + 1;
-            this.phase = 'over'; this.drawn = null;
+            this.phase = 'over'; this.drawn = null; this.pend = null;
             this.msg = w ? `${w.name} wins the round!${rest && rest !== w ? ` ${rest.name} is the last player left.` : ''}` : 'Round over.';
         }
         by(id) { return this.players.find((p) => p.id === id); }
@@ -75,7 +79,7 @@
             const i = this.deck.findIndex((c) => /^[0-9]$/.test(c.v));
             this.discard.push(this.deck.splice(i, 1)[0]);
             this.color = this.top().c;
-            this.dir = 1; this.drawn = null; this.winner = null;
+            this.dir = 1; this.drawn = null; this.winner = null; this.pend = null;
             this.cur = this.round % this.players.length;
             this.round++;
             this.phase = 'play';
@@ -113,6 +117,14 @@
             if (this.phase !== 'play' || this.players[this.cur] !== p) return 'turn';
             if (a.type === 'draw') {
                 if (this.drawn !== null) return 'bad';
+                if (this.pend) {             // cannot (or will not) stack: take the whole penalty and lose the turn
+                    let got = 0;
+                    for (let i = 0; i < this.pend.n; i++) if (this.drawOne(p)) got++;
+                    this.pend = null;
+                    this.msg = `${p.name} draws ${got} and loses a turn.`;
+                    this.next();
+                    return null;
+                }
                 const card = this.drawOne(p);
                 if (!card) { this.msg = `${p.name} cannot draw.`; this.next(); return null; }
                 if (canPlay(card, p.hand, this.top(), this.color)) { this.drawn = card.id; this.msg = `${p.name} drew a card.`; }
@@ -127,7 +139,7 @@
                 const card = p.hand.find((c) => c.id === a.card);
                 if (!card) return 'bad';
                 if (this.drawn !== null && this.drawn !== card.id) return 'bad';
-                if (!canPlay(card, p.hand, this.top(), this.color)) return 'bad';
+                if (!canPlay(card, p.hand, this.top(), this.color, this.pend)) return 'bad';
                 if (card.c === 'w' && !COLORS.includes(a.color)) return 'color';
                 p.hand.splice(p.hand.indexOf(card), 1);
                 this.discard.push(card);
@@ -145,6 +157,10 @@
                     this.dir = -this.dir;
                     if (this.active().length === 2 && !p.out) { this.msg = `${done}${p.name} played Reverse (skip).`; this.next(1); }
                     else { this.msg = `${done}${p.name} reversed the direction.`; this.next(); }
+                } else if ((card.v === 'D' || card.v === 'F') && this.mode === 'stack') {
+                    this.pend = { n: (this.pend ? this.pend.n : 0) + (card.v === 'D' ? 2 : 4), v: card.v };
+                    this.msg = `${done}${nextP().name} must stack ${symbol(card.v)} or draw ${this.pend.n}.`;
+                    this.next();
                 } else if (card.v === 'D' || card.v === 'F') {
                     const victim = nextP(), k = card.v === 'D' ? 2 : 4;
                     for (let i = 0; i < k; i++) this.drawOne(victim);
@@ -160,6 +176,7 @@
             if (i < 0) return;
             const p = this.players[i];
             const wasCur = i === this.cur;
+            if (wasCur) this.pend = null;   // the penalty was aimed at the player who left
             this.deck = shuffle(this.deck.concat(p.hand));
             this.players.splice(i, 1);
             if (i < this.cur) this.cur--;
@@ -174,6 +191,7 @@
             const me = this.by(pid);
             const playing = this.phase !== 'lobby';
             return {
+                mode: this.mode, pend: this.pend ? { ...this.pend } : null,
                 phase: this.phase, round: this.round, msg: this.msg, winner: this.winner, dir: this.dir, color: this.color,
                 top: playing ? this.top() : null, deck: this.deck.length,
                 cur: playing && this.players[this.cur] ? this.players[this.cur].id : null,
@@ -187,7 +205,7 @@
 
     function botMove(g, p) {
         const top = g.top();
-        const playable = p.hand.filter((c) => canPlay(c, p.hand, top, g.color) && (g.drawn === null || c.id === g.drawn));
+        const playable = p.hand.filter((c) => canPlay(c, p.hand, top, g.color, g.pend) && (g.drawn === null || c.id === g.drawn));
         if (!playable.length) return g.drawn !== null ? { type: 'pass' } : { type: 'draw' };
         const plain = playable.filter((c) => c.c !== 'w');
         const pick = (plain.length ? plain : playable)[Math.floor(Math.random() * (plain.length || playable.length))];
@@ -338,6 +356,7 @@
         reset();
         S.role = 'host'; S.max = max; S.myId = 'host'; S.hostId = 'host';
         S.game = new Game();
+        S.game.mode = mode;
         addPlayer('host', me(), false);
         if (bots) {
             const names = shuffle(BOT_NAMES.slice());
@@ -448,6 +467,30 @@
 
     // ---------- UI ----------
     let built = false, screen = 'home';
+    let mode = 'classic';   // the host's last chosen rules
+    const MODES = { classic: 'Classic', stack: 'Stacking' };
+    const MODE_NOTE = {
+        classic: 'Official rules: +2 and +4 make the next player draw and lose a turn.',
+        stack: 'Put +2 on +2, or +4 on +4, to pass the total to the next player.',
+    };
+
+    function modePicker(current, onPick) {
+        const wrap = el('div', 'uno-block'), seg = el('div', 'segmented'), note = el('div', 'uno-msg', MODE_NOTE[current]);
+        seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Game mode');
+        Object.keys(MODES).forEach((key) => {
+            const b = el('button', 'seg-btn' + (key === current ? ' active' : ''), MODES[key]);
+            b.type = 'button'; b.setAttribute('aria-pressed', String(key === current));
+            b.addEventListener('click', () => {
+                B().sound('click'); mode = key; store('uno-mode', key);
+                note.textContent = MODE_NOTE[key];
+                seg.querySelectorAll('button').forEach((x) => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); });
+                if (onPick) onPick(key);
+            });
+            seg.appendChild(b);
+        });
+        wrap.append(el('span', 'option-label', 'Mode'), seg, note);
+        return wrap;
+    }
     function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
 
     function build() {
@@ -457,6 +500,7 @@
         root.innerHTML = `
         <div class="uno-panel" id="unoHome">
             <h2 class="uno-title">UNO</h2>
+            <div id="unoModeHome"></div>
             <div class="uno-block"><span class="option-label">Play vs computer · how many computers (1–9)</span>
                 <div class="uno-step" id="unoBotSeg"></div>
                 <button class="btn-proceed" id="unoPlayBots" type="button">Start</button></div>
@@ -474,6 +518,7 @@
             <h2 class="uno-title">UNO room</h2>
             <div class="uno-codebox"><span class="option-label">Room code</span><div class="uno-bigcode" id="unoBigCode"></div>
                 <div class="uno-msg">Friends enter this code under <b>Join online</b> on the UNO page, or open your invite link.</div></div>
+            <div id="unoModeRoom"></div>
             <div class="uno-msg" id="unoRoomInfo"></div>
             <div class="uno-roster" id="unoRoster"></div>
             <div class="uno-row" id="unoRoomBtns"></div>
@@ -527,6 +572,8 @@
               <div class="uno-g"><span class="uno-mini c-g">+2</span><span><b>Draw 2</b>: the next player draws 2 cards and loses their turn.</span></div>
               <div class="uno-g"><span class="uno-mini c-w">★</span><span><b>Wild</b>: play it any time, then choose the new colour.</span></div>
               <div class="uno-g"><span class="uno-mini c-w">+4</span><span><b>Wild +4</b>: next player draws 4 and loses their turn, and you choose the colour. You can only play it when you have <b>no card of the current colour</b>.</span></div>
+              <h3>Stacking mode</h3>
+              <p>Only when the host picks <b>Stacking</b>: answer a +2 with a +2, or a +4 with a +4, and the total moves to the next player. No matching card? Tap the draw pile, take the whole total and lose your turn. A +2 and a +4 cannot be mixed.</p>
               <h3>Say UNO!</h3>
               <p>When you are down to <b>2 cards</b>, press <b>UNO!</b>. If you reach 1 card without calling it, anyone can press <b>Catch!</b> and you must draw 2 cards.</p>
               <h3>Tips for beginners</h3>
@@ -547,6 +594,8 @@
             <button class="btn btn-primary" id="unoNoticeOk" type="button">OK</button></div></div>`;
         const content = document.querySelector('.content');
         content.parentNode.insertBefore(root, content.nextSibling);
+        mode = stored('uno-mode') === 'stack' ? 'stack' : 'classic';
+        $('unoModeHome').appendChild(modePicker(mode));
         $('unoRankBox').open = window.innerWidth > 860;   // collapsed on phones so it does not push your cards down
 
         // A number picker: - 4 +
@@ -723,7 +772,7 @@
         if (!v) return;
         if (v.phase === 'lobby') { showScreen('room'); renderRoom(); return; }
         if (screen !== 'table') { showScreen('table'); if (!stored('uno-guide-seen')) openGuide(); }
-        $('unoCodeBadge').textContent = S.offline ? 'vs computer' : `room ${S.code}`;
+        $('unoCodeBadge').textContent = (S.offline ? 'vs computer' : `room ${S.code}`) + (v.mode === 'stack' ? ' · stacking' : '');
         const seats = $('unoSeats'); seats.replaceChildren();
         // Seat everyone around a circle: you at the bottom, the others in turn order (clockwise).
         const total = v.seats.length;
@@ -766,7 +815,7 @@
         const meOut = !!(meSeat && meSeat.out) && v.phase === 'play';
         const hand = $('unoHand'); hand.replaceChildren();
         v.hand.forEach((c) => {
-            const ok = mine && v.top && canPlay(c, v.hand, v.top, v.color) && (v.drawn === null || v.drawn === c.id);
+            const ok = mine && v.top && canPlay(c, v.hand, v.top, v.color, v.pend) && (v.drawn === null || v.drawn === c.id);
             const e = cardEl(c, ok ? 'playable' : 'dim');
             e.disabled = !ok;
             e.addEventListener('click', () => {
@@ -794,7 +843,7 @@
             else row.appendChild(el('div', 'uno-msg', 'Waiting for the host to start the next round…'));
             hand.appendChild(row);
         } else if (meOut) status = `You finished #${meSeat.rank}! 🎉 Watch the others play.` + (v.msg ? ' · ' + v.msg : '');
-        else if (mine) status = (v.drawn !== null ? 'Play the card you drew, or pass.' : 'Your turn.') + (v.msg ? ' · ' + v.msg : '');
+        else if (mine) status = (v.pend ? `Stack a ${symbol(v.pend.v)}, or tap the pile to draw ${v.pend.n}.` : v.drawn !== null ? 'Play the card you drew, or pass.' : 'Your turn.') + (v.msg ? ' · ' + v.msg : '');
         else status = `${nameOf(v.cur)}'s turn.` + (v.msg ? ' · ' + v.msg : '');
         $('unoStatus').textContent = status;
         $('unoTable').classList.toggle('my-turn', mine);
@@ -802,9 +851,10 @@
         const hint = $('unoHint');
         let tip = '';
         if (v.phase === 'play') {
-            const playable = mine && v.top ? v.hand.filter((c) => canPlay(c, v.hand, v.top, v.color) && (v.drawn === null || v.drawn === c.id)) : [];
+            const playable = mine && v.top ? v.hand.filter((c) => canPlay(c, v.hand, v.top, v.color, v.pend) && (v.drawn === null || v.drawn === c.id)) : [];
             const stuckWild4 = mine && v.hand.some((c) => c.v === 'F') && !playable.some((c) => c.v === 'F') && v.hand.some((c) => c.c === v.color);
-            if (meSeat && !meSeat.out && meSeat.n <= 2 && !meSeat.called) tip = 'You are almost out of cards. Press UNO! so nobody can catch you.';
+            if (mine && v.pend) tip = playable.length ? `Tap your ${symbol(v.pend.v)} to pass the penalty on, or tap the draw pile to take ${v.pend.n} cards.` : `You have no ${symbol(v.pend.v)}. Tap the draw pile to take ${v.pend.n} cards.`;
+            else if (meSeat && !meSeat.out && meSeat.n <= 2 && !meSeat.called) tip = 'You are almost out of cards. Press UNO! so nobody can catch you.';
             else if (mine && v.drawn !== null) tip = 'You drew a card that fits. Play it, or press Pass.';
             else if (mine && playable.length) tip = 'Tap a card with a yellow outline to play it. It must match the colour, number or symbol of the top card.';
             else if (mine) tip = 'No card fits. Tap the draw pile to draw a card.' + (stuckWild4 ? ' Wild +4 only works when you have no card of the current colour.' : '');
@@ -843,6 +893,12 @@
         const link = (() => { const u = new URL(location.href); u.search = ''; u.hash = ''; u.searchParams.set('uno', S.code); return u.toString(); })();
         $('unoBigCode').textContent = S.code;
         $('unoRoomInfo').textContent = `${list.length}/${max} players`;
+        const modeBox = $('unoModeRoom'); modeBox.replaceChildren();
+        if (host) modeBox.appendChild(modePicker(g.mode, (key) => { g.mode = key; hostBroadcast(false); }));
+        else {
+            const m = S.view && S.view.mode === 'stack' ? 'stack' : 'classic';
+            modeBox.appendChild(el('div', 'uno-msg', `Mode: ${MODES[m]}. ${MODE_NOTE[m]}`));
+        }
         const box = $('unoRoster'); box.replaceChildren();
         list.forEach((p) => {
             const row = el('div', 'uno-player');

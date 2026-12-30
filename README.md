@@ -35,6 +35,8 @@ In the lobby, press **UNO**. You can play against 1–9 computers, or host an on
 
 Rules: match the colour or the number/symbol. **Skip**, **Reverse** (acts as Skip with 2 players), **+2**, **Wild**, and **Wild +4** (only when you have no card of the current colour). If you cannot play, draw one card; if it fits you may play it, otherwise your turn passes. Press **UNO!** when you have 2 cards or fewer. If someone reaches 1 card without calling it, any player can press **Catch!** to make them draw 2. The first to empty their hand wins the round, but **the game does not stop there**: everyone who finishes is out (with a #1, #2, #3… rank) and the rest play on until only one player is left. That last player is the loser. Then the host can start the **Next round**.
 
+**Modes:** choose **Classic** or **Stacking** before starting (online, the host can still change it in the room). In **Stacking**, a **+2** can be answered with a **+2** and a **+4** with a **+4**; the total passes to the next player, and whoever cannot (or chooses not to) stack draws it all and loses the turn. A +2 and a +4 cannot be mixed. When answering a +4, the "no card of the current colour" limit does not apply.
+
 The host's browser deals the cards and checks every move; other players only receive their own hand. If a player leaves, their cards go back into the deck.
 
 ## Chess

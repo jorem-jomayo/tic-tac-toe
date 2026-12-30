@@ -1080,7 +1080,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #unoRoomBtns .btn, #unoRoomBtns .btn-proceed { width: 100%; }
 #unoRoomBtns .btn-proceed:disabled, #unoRoomBtns .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
-.uno-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 14px; color: var(--ink-2); font-weight: 600; }
+.uno-top { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 14px; color: var(--ink-2); font-weight: 600; }
 .uno-leave { flex: none; padding: 8px 16px; }
 .uno-seats { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; min-height: 92px; }
 .uno-seat { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 92px; padding: 8px 10px; background: var(--board); box-shadow: inset 0 0 0 1px var(--hair); }

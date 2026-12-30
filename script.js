@@ -1456,7 +1456,11 @@
         for (let i = 0; i < 64; i++) {
             const cell = boardEl.children[i];
             cell.style.order = flipped ? 63 - i : i;
-            cell.dataset.row = Math.floor((flipped ? 63 - i : i) / 8);
+            const shown = flipped ? 63 - i : i;   // position on screen
+            cell.dataset.row = Math.floor(shown / 8);
+            cell.dataset.col = shown % 8;
+            cell.dataset.file = 'abcdefgh'[i % 8];
+            cell.dataset.rank = 8 - Math.floor(i / 8);
             const piece = state.board[i];
             const capturable = Boolean(piece) && legal.has(i);
             cell.classList.toggle('selected-square', i === state.chessSelected);
@@ -1639,6 +1643,7 @@
             'game-layout',
             state.mode === 'online' && !gameArea.classList.contains('hidden'),
         );
+        contentEl.classList.toggle('chess-view', isChess && !gameArea.classList.contains('hidden'));
         document.querySelector('.title').textContent = appName;
         document.title = appName;
         scoreXEl.textContent = state.scores.X;

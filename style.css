@@ -496,9 +496,22 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "Arial Unicode MS", serif;
     user-select: none;
 }
-.board.chess-board .cell.light-square { background: #858D7A; }
-.board.chess-board .cell.dark-square { background: #586372; }
+.board.chess-board .cell.light-square { background: #EBECD0; }
+.board.chess-board .cell.dark-square { background: #739552; }
 .board.chess-board .cell { overflow: visible; }
+/* File letters along the bottom and rank numbers down the left side. */
+.board.chess-board .cell[data-col="0"]::before,
+.board.chess-board .cell[data-row="7"]::before {
+    position: absolute;
+    font: 700 11px/1 var(--font-ui);
+    text-shadow: none;
+    pointer-events: none;
+}
+.board.chess-board .cell[data-col="0"]::before { content: attr(data-rank); top: 3px; left: 3px; }
+.board.chess-board .cell[data-row="7"]::before { content: attr(data-file); right: 3px; bottom: 3px; }
+.board.chess-board .cell[data-col="0"][data-row="7"]::before { content: attr(data-rank) " " attr(data-file); top: auto; right: auto; bottom: 3px; left: 3px; }
+.board.chess-board .cell.light-square::before { color: #5F7D43; }
+.board.chess-board .cell.dark-square::before { color: #F4F5E4; }
 .board.chess-board .cell.taken:not(.locked) { cursor: pointer; }
 .board.chess-board .cell.last-move { box-shadow: inset 0 0 0 3px rgba(251, 191, 36, 0.75); }
 .board.chess-board .cell.selected-square { box-shadow: inset 0 0 0 3px #FFFFFF, inset 0 0 0 6px #1D2922; }
@@ -523,7 +536,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     pointer-events: none;
 }
 .board.chess-board .cell.chess-piece { color: inherit; }
-.board.chess-board .cell.white-piece { color: #FFFEF8; }
+.board.chess-board .cell.white-piece { color: #FFFEF8; text-shadow: 0 0 2px #1D2922, 0 0 2px #1D2922, 0 1px 3px rgba(0, 0, 0, 0.6); }
 .board.chess-board .cell.black-piece { color: #1D2922; }
 .board.chess-board .cell.chess-piece:hover { z-index: 5; }
 .board.chess-board .chess-piece-tooltip {
@@ -665,8 +678,8 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .board.size-7 .cell { font-size: 1.5rem; }
 
 .cell:hover:not(.taken):not(.locked) { background: var(--board-hover); transform: scale(1.03); }
-.board.chess-board .cell.light-square:hover:not(.taken):not(.locked) { background: #858D7A; }
-.board.chess-board .cell.dark-square:hover:not(.taken):not(.locked) { background: #586372; }
+.board.chess-board .cell.light-square:hover:not(.taken):not(.locked) { background: #EBECD0; }
+.board.chess-board .cell.dark-square:hover:not(.taken):not(.locked) { background: #739552; }
 .cell:active:not(.taken):not(.locked) { transform: scale(0.94); }
 .cell.taken, .cell.locked { cursor: default; }
 /* Only the mark that was just placed pops in (the board is updated in place, not rebuilt). */
@@ -1061,6 +1074,50 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (min-width: 900px) {
     .chat-shell .chat-messages { flex: none; height: max(120px, calc(100vh - 420px)); min-height: 0; }
     .chat-shell, .chat-shell .chat-panel { min-height: 0; height: auto; }
+}
+
+/* ---------- Wide chess layout: big board on the left, everything else on the right ---------- */
+@media (min-width: 900px) {
+    body.game-active .content.chess-view {
+        --side: 320px;
+        --board-size: max(360px, min(100vw - var(--side) - 72px, 100dvh - 150px, 920px));
+        display: grid;
+        grid-template-columns: var(--board-size) var(--side);
+        grid-template-rows: repeat(10, max-content) 1fr;
+        column-gap: 24px;
+        align-content: start;
+        justify-content: center;
+        max-width: none;
+        padding: 18px 24px;
+    }
+    .chess-view .game-area { display: contents; }
+    .content.chess-view .game-area > *,
+    .content.chess-view .chat-shell,
+    .content.chess-view .game-hints { grid-column: 2; }
+    .content.chess-view #board {
+        grid-column: 1;
+        grid-row: 1 / -1;
+        align-self: start;
+        width: 100%;
+        margin: 0;
+        container-type: inline-size;
+    }
+    .content.chess-view #board .cell { font-size: 9.4cqw; min-width: 0; min-height: 0; }
+    .content.chess-view .turn-indicator { margin-top: 8px; }
+    .content.chess-view .actions { margin-bottom: 12px; }
+    .content.chess-view .actions .btn { flex: 1; }
+    .content.chess-view .chat-shell { position: static; width: 100%; min-height: 0; margin: 0 0 12px; order: 1; }
+    .content.chess-view .chat-panel { height: 220px; min-height: 0; }
+    .content.chess-view .chat-messages { flex: 1; height: auto; min-height: 0; }
+    .content.chess-view .game-hints { order: 2; position: static; flex-direction: column; align-items: stretch; gap: 8px; }
+    .content.chess-view .game-hint,
+    .content.chess-view .game-hint-stack { width: 100%; }
+    .content.chess-view .game-hint-progress { text-align: left; }
+    body.game-active:has(.chess-view) { padding-bottom: 0; }
+}
+
+@media (max-width: 520px) {
+    .board.chess-board .cell::before { font-size: 8px !important; }
 }
 
 /* ---------- UNO ---------- */

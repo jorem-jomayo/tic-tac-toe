@@ -196,29 +196,28 @@
                     <button class="btn btn-danger btn-quit" id="backBtn">Quit</button>
                 </div>
             </section>
+            <div id="gameHints" class="game-hints hidden" aria-live="polite">
+                <div class="game-hint" id="gameWinHint">
+                    <span class="game-hint-label">How to win</span>
+                    <span class="game-hint-value" id="gameWinRule"></span>
+                </div>
+                <div class="gg-reaction hidden" id="ggReaction" aria-hidden="true">
+                    <img src="gg-4x.gif" alt="" />
+                </div>
+                <div class="game-hint-stack">
+                    <div class="almost-message hidden" id="almostMessage" role="status">
+                        <img class="almost-message-gif" id="almostMessageGif" src="AlmostAlmost-4x.gif" alt="" aria-hidden="true" />
+                        <span class="almost-message-text" id="almostMessageText">AAHH! ALMOST! ALMOST!</span>
+                    </div>
+                    <div class="game-hint game-hint-progress">
+                        <span class="game-hint-label" id="winProgressLabel">win progress</span>
+                        <span class="game-hint-value" id="winProgress"></span>
+                    </div>
+                </div>
+            </div>
         </div>
         <footer class="site-credit">Made by <strong>Jomayo</strong></footer>
     </main>
-
-    <div id="gameHints" class="game-hints hidden" aria-live="polite">
-        <div class="game-hint" id="gameWinHint">
-            <span class="game-hint-label">How to win</span>
-            <span class="game-hint-value" id="gameWinRule"></span>
-        </div>
-        <div class="gg-reaction hidden" id="ggReaction" aria-hidden="true">
-            <img src="gg-4x.gif" alt="" />
-        </div>
-        <div class="game-hint-stack">
-            <div class="almost-message hidden" id="almostMessage" role="status">
-                <img class="almost-message-gif" id="almostMessageGif" src="AlmostAlmost-4x.gif" alt="" aria-hidden="true" />
-                <span class="almost-message-text" id="almostMessageText">AAHH! ALMOST! ALMOST!</span>
-            </div>
-            <div class="game-hint game-hint-progress">
-                <span class="game-hint-label" id="winProgressLabel">win progress</span>
-                <span class="game-hint-value" id="winProgress"></span>
-            </div>
-        </div>
-    </div>
 
     <canvas id="confettiCanvas" class="confetti-canvas" aria-hidden="true"></canvas>
 

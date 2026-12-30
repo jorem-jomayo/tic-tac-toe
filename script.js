@@ -2826,3 +2826,38 @@
         refresh: updateUI,
     };
 })();
+
+// ---------- Fit to screen: shrink the current page a little instead of making it scroll ----------
+(() => {
+    const win = document.querySelector('.window');
+    const root = document.documentElement;
+    const MIN = 0.6;   // never smaller than this; very small screens may still scroll
+    let queued = false, later = 0;
+
+    function fit() {
+        queued = false;
+        const uno = document.getElementById('unoScreen');
+        const content = document.querySelector('.content');
+        const target = uno && !uno.classList.contains('hidden') ? uno : content;
+        content.style.zoom = '';
+        if (uno) uno.style.zoom = '';
+        let zoom = 1;
+        for (let i = 0; i < 5 && zoom > MIN; i++) {
+            const over = root.scrollHeight - root.clientHeight;
+            const height = target.getBoundingClientRect().height;
+            if (over <= 1 || !height) break;
+            zoom = Math.max(MIN, zoom * Math.max(0.5, (height - over - 2) / height));
+            target.style.zoom = zoom;
+        }
+        win.style.setProperty('--fit', zoom);
+    }
+    function schedule() {
+        if (!queued) { queued = true; requestAnimationFrame(fit); }
+        clearTimeout(later);
+        later = setTimeout(fit, 500);   // again after entry animations finish
+    }
+    new MutationObserver(schedule).observe(win, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+    window.addEventListener('resize', schedule);
+    window.addEventListener('load', schedule);
+    schedule();
+})();

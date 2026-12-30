@@ -1397,3 +1397,10 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .uno-panel { gap: 9px; }
     .uno-panel .btn { padding-top: 9px; padding-bottom: 9px; }
 }
+
+/* In a room or a game, Leave / Quit already exists, so the page back button is only for the menus. */
+.window:has(#gameArea:not(.hidden)) #pageBackBtn,
+.window:has(#unoScreen:not(.hidden) #unoHome.hidden) #pageBackBtn { display: none; }
+.window:has(#gameArea:not(.hidden)) > .page-head,
+.window:has(#unoScreen:not(.hidden) #unoHome.hidden) > .page-head { min-height: 0; height: 0; padding: 0; }
+@media (max-width: 639px) { body.game-active .content:not(.chess-view) #board { width: min(100%, max(190px, calc(100dvh - 389px))); } }
